@@ -8,7 +8,7 @@ on:
 jobs:
   package-ios:
     name: Build & Package NhacViec.ipa (macOS Xcode)
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
