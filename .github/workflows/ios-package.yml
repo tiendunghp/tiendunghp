@@ -1,0 +1,131 @@
+name: Package iOS IPA (Nhắc Việc)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  package-ios:
+    name: Build & Package NhacViec.ipa (macOS Xcode)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build iOS Device App (Release arm64, unsigned for sideloading)
+        run: |
+          xcodebuild build \
+            -project NhacViec.xcodeproj \
+            -scheme NhacViec \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO
+
+      - name: Package NhacViec-iOS-Unsigned.ipa
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/NhacViec.app"
+          test -d "$APP_PATH" || { echo "Missing $APP_PATH"; exit 1; }
+
+          echo "=== Verifying bundle contents ==="
+          ls -la "$APP_PATH"
+          if [ -d "$APP_PATH/PlugIns/NhacViecWidgetExtension.appex" ]; then
+            echo "[OK] Embedded Widget Extension found: NhacViecWidgetExtension.appex"
+          else
+            echo "[WARN] Widget Extension not found inside PlugIns"
+          fi
+
+          for wav in gentle_chime.wav crystal_bell.wav urgent_pulse.wav morning_marimba.wav classic_alarm.wav; do
+            test -f "$APP_PATH/$wav" && echo "[OK] Sound bundled: $wav" || echo "[WARN] Missing $wav"
+          done
+
+          rm -rf dist NhacViec-iOS-Unsigned.ipa
+          mkdir -p dist/Payload
+          cp -R "$APP_PATH" dist/Payload/
+          (cd dist && zip -r -y ../NhacViec-iOS-Unsigned.ipa Payload >/dev/null)
+          ls -lh NhacViec-iOS-Unsigned.ipa
+
+      - name: Upload NhacViec-iOS-Unsigned.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NhacViec-iOS-Unsigned-IPA
+          path: NhacViec-iOS-Unsigned.ipa
+          retention-days: 30
+
+      - name: Optional Signed IPA (when Apple Developer Secrets are configured)
+        id: sign
+        env:
+          IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_APP_PROFILE_BASE64: ${{ secrets.IOS_APP_PROFILE_BASE64 }}
+          IOS_WIDGET_PROFILE_BASE64: ${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+        run: |
+          if [ -z "$IOS_P12_BASE64" ] || [ -z "$IOS_P12_PASSWORD" ] || [ -z "$IOS_APP_PROFILE_BASE64" ] || [ -z "$IOS_WIDGET_PROFILE_BASE64" ] || [ -z "$IOS_TEAM_ID" ]; then
+            echo "Apple Developer signing secrets not configured; skipping paid signed IPA export."
+            echo "has_signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          KEYCHAIN_PASS="$(uuidgen)"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+
+          echo "$IOS_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$IOS_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          echo "$IOS_APP_PROFILE_BASE64" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/app.mobileprovision
+          echo "$IOS_WIDGET_PROFILE_BASE64" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/widget.mobileprovision
+
+          xcodebuild archive \
+            -project NhacViec.xcodeproj \
+            -scheme NhacViec \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$RUNNER_TEMP/NhacViec.xcarchive" \
+            DEVELOPMENT_TEAM="$IOS_TEAM_ID"
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>ad-hoc</string>
+            <key>teamID</key>
+            <string>${IOS_TEAM_ID}</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/NhacViec.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/SignedExport"
+
+          echo "has_signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Signed IPA Artifact (when configured)
+        if: steps.sign.outputs.has_signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NhacViec-iOS-Signed-IPA
+          path: ${{ runner.temp }}/SignedExport/*.ipa
+          retention-days: 30

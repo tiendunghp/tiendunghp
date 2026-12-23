@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "Nhắc Việc",
+    "slug": "nhacviec",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "nhacviec",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "backgroundColor": "#4F46E5",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.tiendunghp.nhacviec",
+      "infoPlist": {
+        "NSSupportsLiveActivities": true,
+        "UIBackgroundModes": ["remote-notification"]
+      }
+    },
+    "android": {
+      "package": "com.tiendunghp.nhacviec",
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "backgroundColor": "#4F46E5"
+      },
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.VIBRATE",
+        "android.permission.WAKE_LOCK"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#4F46E5",
+          "defaultChannel": "nhacviec_deadlines",
+          "sounds": [
+            "./assets/sounds/gentle_chime.wav",
+            "./assets/sounds/crystal_bell.wav",
+            "./assets/sounds/urgent_pulse.wav",
+            "./assets/sounds/morning_marimba.wav",
+            "./assets/sounds/classic_alarm.wav"
+          ]
+        }
+      ]
+    ]
+  }
+}

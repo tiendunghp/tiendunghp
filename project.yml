@@ -1,0 +1,120 @@
+name: NhacViec
+options:
+  bundleIdPrefix: com.tiendunghp
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+  defaultConfig: Debug
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_LANGUAGE: vi
+
+targets:
+  NhacViec:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: NhacViec
+        excludes:
+          - "Info.plist"
+          - "NhacViec.entitlements"
+      - path: Shared
+    info:
+      path: NhacViec/Info.plist
+      properties:
+        CFBundleDisplayName: "Nhắc Việc"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen:
+          UIColorName: AccentColor
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Editor
+            CFBundleURLName: com.tiendunghp.nhacviec
+            CFBundleURLSchemes:
+              - nhacviec
+    entitlements:
+      path: NhacViec/NhacViec.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.tiendunghp.nhacviec
+        com.apple.developer.usernotifications.time-sensitive: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tiendunghp.nhacviec
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - target: NhacViecWidgetExtension
+        embed: true
+
+  NhacViecWidgetExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: NhacViecWidget
+        excludes:
+          - "Info.plist"
+          - "NhacViecWidget.entitlements"
+      - path: Shared
+    info:
+      path: NhacViecWidget/Info.plist
+      properties:
+        CFBundleDisplayName: "Nhắc Việc Widget"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: NhacViecWidget/NhacViecWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.tiendunghp.nhacviec
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tiendunghp.nhacviec.widgets
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+
+  NhacViecTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: NhacViecTests
+    dependencies:
+      - target: NhacViec
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tiendunghp.nhacviec.tests
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  NhacViec:
+    build:
+      targets:
+        NhacViec: all
+        NhacViecWidgetExtension: all
+        NhacViecTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - NhacViecTests
+    archive:
+      config: Release
