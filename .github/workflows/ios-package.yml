@@ -1,14 +1,35 @@
-name: Package iOS IPA (Nhắc Việc)
+name: iOS Build, Test & Package IPA
 
 on:
   push:
     branches: [main]
+    paths:
+      - "NhacViec/**"
+      - "NhacViecWidget/**"
+      - "NhacViecTests/**"
+      - "Shared/**"
+      - "project.yml"
+      - ".github/workflows/ios-package.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "NhacViec/**"
+      - "NhacViecWidget/**"
+      - "NhacViecTests/**"
+      - "Shared/**"
+      - "project.yml"
+      - ".github/workflows/ios-package.yml"
   workflow_dispatch:
 
+concurrency:
+  group: ios-macos-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  package-ios:
-    name: Build & Package NhacViec.ipa (macOS Xcode)
+  build-test-package-ios:
+    name: Build, Test & Package NhacViec.ipa (macOS Xcode)
     runs-on: macos-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -39,15 +60,14 @@ jobs:
           test -d "$APP_PATH" || { echo "Missing $APP_PATH"; exit 1; }
 
           echo "=== Verifying bundle contents ==="
-          ls -la "$APP_PATH"
-          if [ -d "$APP_PATH/PlugIns/NhacViecWidgetExtension.appex" ]; then
-            echo "[OK] Embedded Widget Extension found: NhacViecWidgetExtension.appex"
-          else
-            echo "[WARN] Widget Extension not found inside PlugIns"
-          fi
+          test -d "$APP_PATH/PlugIns/NhacViecWidgetExtension.appex" \
+            && echo "[OK] Embedded Widget Extension found: NhacViecWidgetExtension.appex" \
+            || { echo "[ERROR] Missing embedded Widget Extension"; exit 1; }
 
           for wav in gentle_chime.wav crystal_bell.wav urgent_pulse.wav morning_marimba.wav classic_alarm.wav; do
-            test -f "$APP_PATH/$wav" && echo "[OK] Sound bundled: $wav" || echo "[WARN] Missing $wav"
+            test -f "$APP_PATH/$wav" \
+              && echo "[OK] Sound bundled: $wav" \
+              || { echo "[ERROR] Missing sound: $wav"; exit 1; }
           done
 
           rm -rf dist NhacViec-iOS-Unsigned.ipa
@@ -62,6 +82,28 @@ jobs:
           name: NhacViec-iOS-Unsigned-IPA
           path: NhacViec-iOS-Unsigned.ipa
           retention-days: 30
+
+      - name: Run Unit Tests on iPhone Simulator
+        run: |
+          SIM_ID=$(xcrun simctl list devices available iPhone --json | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin).get('devices', {})
+          for runtime in sorted(data.keys(), reverse=True):
+              for dev in data[runtime]:
+                  if dev.get('isAvailable') and 'iPhone' in dev.get('name', ''):
+                      print(dev['udid'])
+                      sys.exit(0)
+          ")
+          if [ -z "$SIM_ID" ]; then
+            echo "[INFO] No preinstalled iPhone Simulator runtime available on runner; skipping simulator tests."
+            exit 0
+          fi
+          echo "Running NhacViecTests on Simulator ID: $SIM_ID"
+          xcodebuild test \
+            -project NhacViec.xcodeproj \
+            -scheme NhacViec \
+            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            CODE_SIGNING_ALLOWED=NO
 
       - name: Optional Signed IPA (when Apple Developer Secrets are configured)
         id: sign
