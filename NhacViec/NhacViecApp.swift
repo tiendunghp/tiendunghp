@@ -75,31 +75,39 @@ struct NhacViecApp: App {
     @StateObject private var viewModel = AppViewModel()
     @Environment(\.scenePhase) private var scenePhase
 
+    private var isRunningTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
     var body: some Scene {
         WindowGroup {
-            MainTabView()
-                .environmentObject(viewModel)
-                .onAppear {
-                    appDelegate.onDeepLink = { url in
+            if isRunningTests {
+                Color.clear
+            } else {
+                MainTabView()
+                    .environmentObject(viewModel)
+                    .onAppear {
+                        appDelegate.onDeepLink = { url in
+                            viewModel.handleDeepLink(url)
+                        }
+                        appDelegate.onDataChanged = {
+                            viewModel.reloadFromStore()
+                        }
+                        Task {
+                            _ = await NotificationManager.shared.requestAuthorization()
+                            NotificationManager.shared.rescheduleAll(tasks: viewModel.tasks)
+                        }
+                    }
+                    .onOpenURL { url in
                         viewModel.handleDeepLink(url)
                     }
-                    appDelegate.onDataChanged = {
-                        viewModel.reloadFromStore()
+                    .onChange(of: scenePhase) { _, newPhase in
+                        if newPhase == .active {
+                            viewModel.reloadFromStore()
+                            NotificationManager.shared.refreshAuthorizationStatus()
+                        }
                     }
-                    Task {
-                        _ = await NotificationManager.shared.requestAuthorization()
-                        NotificationManager.shared.rescheduleAll(tasks: viewModel.tasks)
-                    }
-                }
-                .onOpenURL { url in
-                    viewModel.handleDeepLink(url)
-                }
-                .onChange(of: scenePhase) { _, newPhase in
-                    if newPhase == .active {
-                        viewModel.reloadFromStore()
-                        NotificationManager.shared.refreshAuthorizationStatus()
-                    }
-                }
+            }
         }
     }
 }
