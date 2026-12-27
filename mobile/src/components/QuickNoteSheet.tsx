@@ -2,13 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { QuickDeadlinePreset, StickyColorId, StickyNote } from '../types/models';
 import { useAdaptiveTheme } from '../theme/ThemeContext';
+import { formatDateTimeShort } from '../utils/taskHelpers';
 import { BottomSheetModal } from './BottomSheetModal';
 import { AdaptiveButton } from './AdaptiveButton';
+import { StickyColorDropdown } from './StickyColorDropdown';
 
-const COLOR_ORDER: StickyColorId[] = ['sunshine', 'mint', 'sky', 'lavender', 'peach', 'rose'];
-
-const PRESETS: { id: QuickDeadlinePreset; label: string }[] = [
-  { id: 'none', label: 'Chỉ ghi chú' },
+const PRESETS: { id: Exclude<QuickDeadlinePreset, 'none'>; label: string }[] = [
   { id: '15m', label: '+15 phút' },
   { id: '1h', label: '+1 giờ' },
   { id: 'tonight', label: 'Tối nay 20:00' },
@@ -25,6 +24,7 @@ interface QuickNoteSheetProps {
     color: StickyColorId;
     pinToWidget: boolean;
     deadlinePreset: QuickDeadlinePreset;
+    customDueAt?: number | null;
   }) => void;
   onUpdateExisting?: (note: StickyNote) => void;
   onDeleteExisting?: (noteId: string) => void;
@@ -47,6 +47,8 @@ export function QuickNoteSheet({
   const [color, setColor] = useState<StickyColorId>('sunshine');
   const [pinToWidget, setPinToWidget] = useState(true);
   const [preset, setPreset] = useState<QuickDeadlinePreset>('none');
+  const [customDateEnabled, setCustomDateEnabled] = useState(false);
+  const [customDueAt, setCustomDueAt] = useState(() => Date.now() + 3600_000);
 
   useEffect(() => {
     if (!visible) return;
@@ -56,12 +58,15 @@ export function QuickNoteSheet({
       setColor(editingNote.color);
       setPinToWidget(editingNote.isPinnedToWidget);
       setPreset('none');
+      setCustomDateEnabled(false);
     } else {
       setTitle('');
       setContent('');
       setColor('sunshine');
       setPinToWidget(true);
       setPreset('none');
+      setCustomDateEnabled(false);
+      setCustomDueAt(Date.now() + 3600_000);
     }
   }, [visible, editingNote]);
 
@@ -84,7 +89,8 @@ export function QuickNoteSheet({
         content,
         color,
         pinToWidget,
-        deadlinePreset: preset,
+        deadlinePreset: customDateEnabled ? 'none' : preset,
+        customDueAt: customDateEnabled ? customDueAt : null,
       });
     }
     onClose();
@@ -135,41 +141,15 @@ export function QuickNoteSheet({
         />
       </View>
 
-      {/* Color swatches with >= 44px touch area */}
-      <View style={styles.colorRow}>
-        {COLOR_ORDER.map((id) => {
-          const item = theme.sticky[id];
-          const selected = color === id;
-          return (
-            <Pressable
-              key={id}
-              onPress={() => setColor(id)}
-              hitSlop={6}
-              accessibilityLabel={`Màu ${item.name}`}
-              style={styles.colorTouch}
-            >
-              <View
-                style={[
-                  styles.colorDot,
-                  {
-                    backgroundColor: item.bg,
-                    borderColor: selected ? item.accent : theme.colors.border,
-                    borderWidth: selected ? 3 : 1.5,
-                  },
-                ]}
-              />
-            </Pressable>
-          );
-        })}
-      </View>
+      <StickyColorDropdown selectedColor={color} onSelectColor={setColor} />
 
       <View style={[styles.switchRow, { backgroundColor: theme.colors.surfaceElevated, borderRadius: theme.radii.input }]}>
         <View style={styles.switchTextWrap}>
           <Text style={[styles.switchTitle, { color: theme.colors.text }]}>
-            📌 Ghim lên Widget màn hình chính
+            📌 Ghim lên màn hình chính
           </Text>
           <Text style={[styles.switchSub, { color: theme.colors.textSecondary }]}>
-            Hiển thị trực tiếp ngoài màn hình iOS & Android
+            Hiển thị trực tiếp trên tiện ích màn hình chính
           </Text>
         </View>
         <Switch
@@ -182,15 +162,44 @@ export function QuickNoteSheet({
       {!editingNote && (
         <View style={styles.presetSection}>
           <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary }]}>
-            Đặt kèm chuông báo hạn (1 chạm)
+            Hẹn ngày giờ báo chuông (tùy chọn)
           </Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetRow}>
+            <Pressable
+              onPress={() => {
+                setCustomDateEnabled((v) => {
+                  const next = !v;
+                  if (next) setPreset('none');
+                  return next;
+                });
+              }}
+              style={[
+                styles.presetChip,
+                {
+                  borderRadius: theme.radii.chip,
+                  backgroundColor: customDateEnabled ? theme.colors.primary : theme.colors.surfaceElevated,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.presetText,
+                  { color: customDateEnabled ? theme.colors.primaryOn : theme.colors.text },
+                ]}
+              >
+                📅 {customDateEnabled ? formatDateTimeShort(customDueAt) : 'Chọn ngày giờ'}
+              </Text>
+            </Pressable>
+
             {PRESETS.map((p) => {
-              const active = preset === p.id;
+              const active = !customDateEnabled && preset === p.id;
               return (
                 <Pressable
                   key={p.id}
-                  onPress={() => setPreset(p.id)}
+                  onPress={() => {
+                    setCustomDateEnabled(false);
+                    setPreset((prev) => (prev === p.id ? 'none' : p.id));
+                  }}
                   style={[
                     styles.presetChip,
                     {
@@ -205,7 +214,7 @@ export function QuickNoteSheet({
                       { color: active ? theme.colors.primaryOn : theme.colors.text },
                     ]}
                   >
-                    {p.id !== 'none' ? `🔔 ${p.label}` : p.label}
+                    🔔 {p.label}
                   </Text>
                 </Pressable>
               );
@@ -259,23 +268,6 @@ const styles = StyleSheet.create({
     padding: 12,
     fontSize: 15,
     lineHeight: 22,
-  },
-  colorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 4,
-  },
-  colorTouch: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  colorDot: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
   },
   switchRow: {
     flexDirection: 'row',

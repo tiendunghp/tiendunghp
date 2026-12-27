@@ -18,8 +18,8 @@ const THEME_MODES: { id: ThemeModePreference; label: string }[] = [
 
 const PLATFORM_STYLES: { id: PlatformStylePreference; label: string }[] = [
   { id: 'auto', label: 'Theo máy' },
-  { id: 'ios', label: 'iOS HIG' },
-  { id: 'android', label: 'Android M3' },
+  { id: 'ios', label: 'Kiểu iPhone' },
+  { id: 'android', label: 'Kiểu Android' },
 ];
 
 export function SettingsScreen() {
@@ -137,7 +137,7 @@ export function SettingsScreen() {
               Quyền thông báo & Chuông báo
             </Text>
             <Text style={[styles.rowSub, { color: theme.colors.textSecondary }]}>
-              Hỗ trợ kênh báo khẩn cấp Android & Time-Sensitive iOS
+              Hỗ trợ báo khẩn cấp vượt chế độ Tập trung
             </Text>
           </View>
           <Text
@@ -167,10 +167,10 @@ export function SettingsScreen() {
         <View style={styles.rowBetween}>
           <View style={styles.flex1}>
             <Text style={[styles.rowTitle, { color: theme.colors.text }]}>
-              Mặc định báo khẩn cấp (Time-Sensitive)
+              Mặc định báo khẩn cấp
             </Text>
             <Text style={[styles.rowSub, { color: theme.colors.textSecondary }]}>
-              Nhắc lại tự động khi quá hạn 5p & 15p
+              Nhắc lại tự động khi quá hạn 5 phút và 15 phút
             </Text>
           </View>
           <Switch
@@ -231,7 +231,7 @@ export function SettingsScreen() {
         })}
       </View>
 
-      {/* Widget Setup Guide for iOS & Android */}
+      {/* Widget Setup Guide */}
       <View
         style={[
           styles.card,
@@ -244,13 +244,13 @@ export function SettingsScreen() {
         ]}
       >
         <Text style={[styles.sectionEyebrow, { color: theme.colors.textMuted }]}>
-          ĐƯA GHI CHÚ RA MÀN HÌNH CHÍNH (IOS & ANDROID)
+          ĐƯA GHI CHÚ RA MÀN HÌNH CHÍNH
         </Text>
         <Text style={[styles.guideLine, { color: theme.colors.textSecondary }]}>
-          • <Text style={{ fontWeight: '700', color: theme.colors.text }}>Trên iPhone (iOS 17+):</Text> Nhấn giữ màn hình chính → bấm (+) → chọn Widget &ldquo;Nhắc Việc&rdquo; (Ghi chú dính màu / Nhắc việc tương tác / Đếm ngược hạn chót).
+          • <Text style={{ fontWeight: '700', color: theme.colors.text }}>Trên iPhone:</Text> Nhấn giữ màn hình chính → chạm dấu cộng (+) → chọn tiện ích &ldquo;Nhắc Việc&rdquo; (Ghi chú dính màu / Nhắc việc tương tác / Đếm ngược hạn chót).
         </Text>
         <Text style={[styles.guideLine, { color: theme.colors.textSecondary }]}>
-          • <Text style={{ fontWeight: '700', color: theme.colors.text }}>Trên Android:</Text> Nhấn giữ màn hình chính → chọn Tiện ích (Widgets) → kéo Widget &ldquo;Ghi chú nhanh&rdquo; hoặc &ldquo;Nhắc việc&rdquo; ra màn hình chính để tick & viết ghi chú 1 chạm.
+          • <Text style={{ fontWeight: '700', color: theme.colors.text }}>Trên Android:</Text> Nhấn giữ màn hình chính → chọn Tiện ích → kéo tiện ích &ldquo;Ghi chú nhanh&rdquo; hoặc &ldquo;Nhắc việc&rdquo; ra màn hình chính để viết ghi chú một chạm.
         </Text>
       </View>
     </ScrollView>

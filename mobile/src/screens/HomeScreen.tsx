@@ -19,11 +19,9 @@ import {
 } from '../utils/taskHelpers';
 import { CountdownPill } from '../components/CountdownPill';
 import { AdaptiveButton } from '../components/AdaptiveButton';
+import { StickyColorDropdown } from '../components/StickyColorDropdown';
 
-const STICKY_COLORS: StickyColorId[] = ['sunshine', 'mint', 'sky', 'lavender', 'peach', 'rose'];
-
-const QUICK_PRESETS: { id: QuickDeadlinePreset; label: string }[] = [
-  { id: 'none', label: 'Chỉ ghi chú' },
+const QUICK_PRESETS: { id: Exclude<QuickDeadlinePreset, 'none'>; label: string }[] = [
   { id: '15m', label: '+15p' },
   { id: '1h', label: '+1 giờ' },
   { id: 'tonight', label: 'Tối nay' },
@@ -51,6 +49,8 @@ export function HomeScreen({
   const [quickColor, setQuickColor] = useState<StickyColorId>('sunshine');
   const [pinToWidget, setPinToWidget] = useState(true);
   const [preset, setPreset] = useState<QuickDeadlinePreset>('none');
+  const [customDateEnabled, setCustomDateEnabled] = useState(false);
+  const [customDueAt, setCustomDueAt] = useState(() => Date.now() + 3600_000);
 
   const activeTasks = useMemo(() => filterAndSortTasks(tasks, 'active'), [tasks]);
   const urgentTask = activeTasks[0] ?? null;
@@ -58,6 +58,11 @@ export function HomeScreen({
 
   const stickyTheme = theme.sticky[quickColor];
   const canSaveQuick = quickTitle.trim().length > 0 || quickContent.trim().length > 0;
+  const hasSchedule = customDateEnabled || preset !== 'none';
+
+  const adjustCustomTime = (deltaMinutes: number) => {
+    setCustomDueAt((prev) => Math.max(Date.now() + 5 * 60_000, prev + deltaMinutes * 60_000));
+  };
 
   const handleSaveQuick = () => {
     if (!canSaveQuick) return;
@@ -66,11 +71,13 @@ export function HomeScreen({
       content: quickContent,
       color: quickColor,
       pinToWidget,
-      deadlinePreset: preset,
+      deadlinePreset: customDateEnabled ? 'none' : preset,
+      customDueAt: customDateEnabled ? customDueAt : null,
     });
     setQuickTitle('');
     setQuickContent('');
     setPreset('none');
+    setCustomDateEnabled(false);
   };
 
   return (
@@ -80,22 +87,20 @@ export function HomeScreen({
         paddingHorizontal: metrics.horizontalPadding,
         paddingTop: 10,
         paddingBottom: theme.platform === 'android' ? 104 : 32,
-        gap: 18,
+        gap: 16,
       }}
     >
-      {/* Header */}
+      {/* Compact single-line header: Nhắc Việc cho Lê Tiến Dũng + "+ Tạo nhắc việc" */}
       <View style={styles.headerRow}>
-        <View>
-          <Text style={[styles.greeting, { color: theme.colors.textMuted }]}>
-            {theme.platform === 'ios' ? 'NHẮC VIỆC • APPLE HIG' : 'NHẮC VIỆC • MATERIAL YOU'}
-          </Text>
-          <Text style={[styles.pageTitle, { color: theme.colors.text, fontSize: metrics.titleFontSize }]}>
-            Hôm nay
-          </Text>
-        </View>
-        {theme.platform === 'ios' && (
-          <AdaptiveButton label="+ Nhắc việc" compact onPress={onOpenNewTask} />
-        )}
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.65}
+          style={[styles.pageTitle, { color: theme.colors.text }]}
+        >
+          Nhắc Việc cho Lê Tiến Dũng
+        </Text>
+        <AdaptiveButton label="+ Tạo nhắc việc" compact onPress={onOpenNewTask} />
       </View>
 
       {/* 1. Instant Quick-Note Composer right on Home Screen */}
@@ -120,7 +125,7 @@ export function HomeScreen({
             style={[styles.pinToggle, { backgroundColor: stickyTheme.inputBg }]}
           >
             <Text style={[styles.pinToggleText, { color: pinToWidget ? stickyTheme.accent : stickyTheme.mutedInk }]}>
-              {pinToWidget ? '📌 Ghim Widget' : 'Không ghim'}
+              {pinToWidget ? '📌 Ghim màn hình' : 'Không ghim'}
             </Text>
           </Pressable>
         </View>
@@ -150,14 +155,46 @@ export function HomeScreen({
           ]}
         />
 
-        {/* Quick 1-tap deadline preset pills */}
+        {/* Custom Date & Time Picker button + 1-tap deadline presets (no "Chỉ ghi chú") */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetRow}>
+          <Pressable
+            onPress={() => {
+              setCustomDateEnabled((v) => {
+                const next = !v;
+                if (next) {
+                  setPreset('none');
+                  if (customDueAt < Date.now()) setCustomDueAt(Date.now() + 3600_000);
+                }
+                return next;
+              });
+            }}
+            style={[
+              styles.presetChip,
+              {
+                backgroundColor: customDateEnabled ? stickyTheme.accent : stickyTheme.inputBg,
+                borderRadius: theme.radii.chip,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.presetLabel,
+                { color: customDateEnabled ? '#FFFFFF' : stickyTheme.ink },
+              ]}
+            >
+              📅 {customDateEnabled ? formatDateTimeShort(customDueAt) : 'Chọn ngày giờ'}
+            </Text>
+          </Pressable>
+
           {QUICK_PRESETS.map((item) => {
-            const active = preset === item.id;
+            const active = !customDateEnabled && preset === item.id;
             return (
               <Pressable
                 key={item.id}
-                onPress={() => setPreset(item.id)}
+                onPress={() => {
+                  setCustomDateEnabled(false);
+                  setPreset((prev) => (prev === item.id ? 'none' : item.id));
+                }}
                 style={[
                   styles.presetChip,
                   {
@@ -172,39 +209,44 @@ export function HomeScreen({
                     { color: active ? '#FFFFFF' : stickyTheme.ink },
                   ]}
                 >
-                  {item.id !== 'none' ? `🔔 ${item.label}` : item.label}
+                  🔔 {item.label}
                 </Text>
               </Pressable>
             );
           })}
         </ScrollView>
 
-        {/* Bottom row: Sticky colors + Save button */}
+        {customDateEnabled && (
+          <View
+            style={[
+              styles.dateStepperBox,
+              { backgroundColor: stickyTheme.inputBg, borderRadius: theme.radii.input },
+            ]}
+          >
+            <Text style={[styles.dateReadout, { color: stickyTheme.ink }]}>
+              Hẹn lúc: {formatDateTimeShort(customDueAt)}
+            </Text>
+            <View style={styles.stepperBtns}>
+              <Pressable onPress={() => adjustCustomTime(-30)} style={styles.stepBtn}>
+                <Text style={[styles.stepBtnText, { color: stickyTheme.accent }]}>-30p</Text>
+              </Pressable>
+              <Pressable onPress={() => adjustCustomTime(30)} style={styles.stepBtn}>
+                <Text style={[styles.stepBtnText, { color: stickyTheme.accent }]}>+30p</Text>
+              </Pressable>
+              <Pressable onPress={() => adjustCustomTime(1440)} style={styles.stepBtn}>
+                <Text style={[styles.stepBtnText, { color: stickyTheme.accent }]}>+1 ngày</Text>
+              </Pressable>
+              <Pressable onPress={() => setCustomDateEnabled(false)} style={styles.stepBtn}>
+                <Text style={[styles.stepBtnText, { color: stickyTheme.mutedInk }]}>✕</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {/* Bottom row: Single multi-color dropdown + Save button */}
         <View style={styles.composerBottomRow}>
-          <View style={styles.colorDots}>
-            {STICKY_COLORS.map((id) => {
-              const c = theme.sticky[id];
-              const selected = quickColor === id;
-              return (
-                <Pressable
-                  key={id}
-                  onPress={() => setQuickColor(id)}
-                  hitSlop={6}
-                  style={styles.dotHit}
-                >
-                  <View
-                    style={[
-                      styles.dot,
-                      {
-                        backgroundColor: c.bg,
-                        borderColor: selected ? c.accent : stickyTheme.border,
-                        borderWidth: selected ? 2.5 : 1.5,
-                      },
-                    ]}
-                  />
-                </Pressable>
-              );
-            })}
+          <View style={styles.flex1}>
+            <StickyColorDropdown selectedColor={quickColor} onSelectColor={setQuickColor} />
           </View>
 
           <Pressable
@@ -220,7 +262,7 @@ export function HomeScreen({
             ]}
           >
             <Text style={styles.saveNoteText}>
-              {preset === 'none' ? 'Lưu ghi chú' : 'Lưu & Báo hạn'}
+              {hasSchedule ? 'Lưu & Báo hạn' : 'Lưu ghi chú'}
             </Text>
           </Pressable>
         </View>
@@ -358,7 +400,7 @@ export function HomeScreen({
       <View style={styles.sectionBlock}>
         <View style={styles.rowBetween}>
           <Text style={[styles.sectionTitle, { color: theme.colors.text, fontSize: metrics.sectionFontSize }]}>
-            📌 Đang ghim Widget ({pinnedNotes.length})
+            📌 Đang ghim màn hình chính ({pinnedNotes.length})
           </Text>
           <Pressable onPress={() => onNavigateTab('notes')} hitSlop={8}>
             <Text style={[styles.linkText, { color: theme.colors.primary }]}>Quản lý</Text>
@@ -399,19 +441,15 @@ export function HomeScreen({
 const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
-  },
-  greeting: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-    marginBottom: 2,
+    gap: 8,
   },
   pageTitle: {
+    fontSize: 18,
     fontWeight: '800',
-    letterSpacing: -0.4,
+    letterSpacing: -0.3,
+    flex: 1,
   },
   composerCard: {
     borderWidth: 1,
@@ -458,27 +496,33 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  composerBottomRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  dateStepperBox: {
+    padding: 10,
     gap: 8,
   },
-  colorDots: {
+  dateReadout: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  stepperBtns: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
+    gap: 8,
   },
-  dotHit: {
-    width: 32,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
+  stepBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.65)',
   },
-  dot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+  stepBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  composerBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
   },
   saveNoteBtn: {
     minHeight: 40,

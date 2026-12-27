@@ -298,6 +298,7 @@ struct StickyNoteWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: StickyNoteTimelineProvider()) { entry in
             StickyNoteWidgetView(entry: entry)
+                .environment(\.locale, Locale(identifier: "vi_VN"))
         }
         .configurationDisplayName("Ghi chú dính màu")
         .description("Xem nhiều ghi chú ghim trên màn hình chính, lật qua lại trực tiếp và chạm 1 lần để viết ghi chú mới.")

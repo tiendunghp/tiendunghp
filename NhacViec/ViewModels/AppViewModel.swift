@@ -12,7 +12,6 @@ enum TaskFilter: String, CaseIterable, Identifiable {
 }
 
 enum QuickDeadlinePreset: String, CaseIterable, Identifiable {
-    case none = "Chỉ ghi chú"
     case in15Min = "+15 phút"
     case in1Hour = "+1 giờ"
     case tonight = "Tối nay 20:00"
@@ -20,11 +19,9 @@ enum QuickDeadlinePreset: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    func targetDate(from now: Date = Date()) -> Date? {
+    func targetDate(from now: Date = Date()) -> Date {
         let cal = Calendar.current
         switch self {
-        case .none:
-            return nil
         case .in15Min:
             return now.addingTimeInterval(15 * 60)
         case .in1Hour:
@@ -75,6 +72,9 @@ final class AppViewModel: ObservableObject {
         notes = store.loadNotes()
         preferences = store.loadPreferences()
         LiveActivityManager.shared.refreshActiveState()
+        if let activeID = LiveActivityManager.shared.activeTaskID {
+            LiveActivityManager.shared.activeTask = tasks.first(where: { $0.id == activeID && !$0.isCompleted })
+        }
     }
 
     // MARK: - Computed Views
@@ -157,7 +157,7 @@ final class AppViewModel: ObservableObject {
         store.saveTasks(tasks)
         NotificationManager.shared.scheduleNotifications(for: mutable)
         syncLiveActivityIfNeeded()
-        showToast("Đã lưu nhắc việc & đặt chuông báo")
+        showToast("Đã lưu nhắc việc và đặt chuông báo")
     }
 
     func toggleTask(_ task: ReminderTask) {
@@ -205,22 +205,23 @@ final class AppViewModel: ObservableObject {
         content: String,
         color: StickyNoteColor,
         pinToWidget: Bool,
-        deadlinePreset: QuickDeadlinePreset
+        scheduledDate: Date?
     ) {
         let trimmedContent = content.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedContent.isEmpty || !trimmedTitle.isEmpty else { return }
 
         var linkedTaskID: UUID?
-        if let dueDate = deadlinePreset.targetDate() {
+        if let dueDate = scheduledDate {
             let taskTitle = trimmedTitle.isEmpty
                 ? String(trimmedContent.split(separator: "\n").first ?? "Ghi chú nhắc việc")
                 : trimmedTitle
+            let isSoon = dueDate.timeIntervalSinceNow <= 30 * 60
             let newTask = ReminderTask(
                 title: taskTitle,
                 notes: trimmedTitle.isEmpty ? "" : trimmedContent,
                 dueDate: dueDate,
-                priority: deadlinePreset == .in15Min ? .urgent : .high,
+                priority: isSoon ? .urgent : .high,
                 repeatRule: .none,
                 advanceAlerts: preferences.defaultAdvanceAlerts,
                 alarmSound: preferences.defaultSound,
@@ -256,9 +257,9 @@ final class AppViewModel: ObservableObject {
         syncLiveActivityIfNeeded()
 
         if linkedTaskID != nil {
-            showToast("Đã lưu ghi chú, ghim Widget & đặt chuông báo!")
+            showToast("Đã lưu ghi chú, ghim màn hình chính và đặt chuông!")
         } else if pinToWidget {
-            showToast("Đã lưu & ghim lên Widget màn hình chính!")
+            showToast("Đã lưu và ghim lên màn hình chính!")
         } else {
             showToast("Đã lưu ghi chú!")
         }
@@ -288,7 +289,7 @@ final class AppViewModel: ObservableObject {
         }
         notes[idx].updatedAt = Date()
         store.saveNotes(notes)
-        showToast(notes[idx].isPinnedToWidget ? "Đã ghim lên Widget màn hình chính" : "Đã bỏ ghim khỏi Widget")
+        showToast(notes[idx].isPinnedToWidget ? "Đã ghim lên tiện ích màn hình chính" : "Đã bỏ ghim khỏi màn hình chính")
     }
 
     func deleteNote(_ note: StickyNote) {
@@ -311,38 +312,56 @@ final class AppViewModel: ObservableObject {
         editingTask = draft
     }
 
-    // MARK: - Live Activity
+    // MARK: - Live Activity (Đảo trực tiếp)
 
     func toggleLiveActivity(for task: ReminderTask) {
-        if LiveActivityManager.shared.activeTaskID == task.id {
-            LiveActivityManager.shared.endAll()
-            showToast("Đã tắt đếm ngược Dynamic Island")
-        } else {
-            LiveActivityManager.shared.startOrUpdate(
-                for: task,
-                completedToday: completedTodayCount,
-                totalToday: totalTodayCount
-            )
-            showToast("Đang hiện đếm ngược trên Dynamic Island")
+        Task {
+            if LiveActivityManager.shared.activeTaskID == task.id {
+                await LiveActivityManager.shared.endAll()
+                showToast("Đã tắt Đảo trực tiếp")
+            } else {
+                let outcome = await LiveActivityManager.shared.startOrUpdate(
+                    for: task,
+                    completedToday: completedTodayCount,
+                    totalToday: totalTodayCount
+                )
+                switch outcome {
+                case .startedNative:
+                    showToast("Đang đếm ngược trên Đảo trực tiếp & màn hình khóa")
+                case .startedInAppFallback(let reason):
+                    showToast(reason)
+                case .stopped:
+                    showToast("Đã tắt Đảo trực tiếp")
+                }
+            }
+        }
+    }
+
+    func endLiveActivity() {
+        Task {
+            await LiveActivityManager.shared.endAll()
+            showToast("Đã tắt Đảo trực tiếp")
         }
     }
 
     func syncLiveActivityIfNeeded() {
         guard let activeID = LiveActivityManager.shared.activeTaskID else { return }
-        if let task = tasks.first(where: { $0.id == activeID && !$0.isCompleted }) {
-            LiveActivityManager.shared.startOrUpdate(
-                for: task,
-                completedToday: completedTodayCount,
-                totalToday: totalTodayCount
-            )
-        } else if let next = nextUrgentDeadline, preferences.autoStartLiveActivity {
-            LiveActivityManager.shared.startOrUpdate(
-                for: next,
-                completedToday: completedTodayCount,
-                totalToday: totalTodayCount
-            )
-        } else {
-            LiveActivityManager.shared.endAll()
+        Task {
+            if let task = tasks.first(where: { $0.id == activeID && !$0.isCompleted }) {
+                _ = await LiveActivityManager.shared.startOrUpdate(
+                    for: task,
+                    completedToday: completedTodayCount,
+                    totalToday: totalTodayCount
+                )
+            } else if let next = nextUrgentDeadline, preferences.autoStartLiveActivity {
+                _ = await LiveActivityManager.shared.startOrUpdate(
+                    for: next,
+                    completedToday: completedTodayCount,
+                    totalToday: totalTodayCount
+                )
+            } else {
+                await LiveActivityManager.shared.endAll()
+            }
         }
     }
 
@@ -384,7 +403,7 @@ final class AppViewModel: ObservableObject {
     func showToast(_ message: String) {
         toastMessage = message
         Task {
-            try? await Task.sleep(nanoseconds: 2_400_000_000)
+            try? await Task.sleep(nanoseconds: 3_200_000_000)
             if self.toastMessage == message {
                 withAnimation(.easeOut(duration: 0.25)) {
                     self.toastMessage = nil

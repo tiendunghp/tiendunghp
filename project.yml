@@ -30,6 +30,9 @@ targets:
     info:
       path: NhacViec/Info.plist
       properties:
+        CFBundleDevelopmentRegion: vi
+        CFBundleLocalizations:
+          - vi
         CFBundleDisplayName: "Nhắc Việc"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
@@ -74,7 +77,10 @@ targets:
     info:
       path: NhacViecWidget/Info.plist
       properties:
-        CFBundleDisplayName: "Nhắc Việc Widget"
+        CFBundleDevelopmentRegion: vi
+        CFBundleLocalizations:
+          - vi
+        CFBundleDisplayName: "Tiện ích Nhắc Việc"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSExtension:

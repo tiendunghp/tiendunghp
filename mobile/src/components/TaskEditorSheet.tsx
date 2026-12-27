@@ -334,10 +334,10 @@ export function TaskEditorSheet({
       <View style={[styles.switchRow, { backgroundColor: theme.colors.surfaceElevated, borderRadius: theme.radii.input }]}>
         <View style={styles.flex1}>
           <Text style={[styles.soundTitle, { color: theme.colors.text }]}>
-            ⚡ Báo khẩn cấp (Time-Sensitive)
+            ⚡ Báo khẩn cấp
           </Text>
           <Text style={[styles.soundSub, { color: theme.colors.textSecondary }]}>
-            Xuyên chế độ Không làm phiền & tự nhắc lại khi quá hạn 5p, 15p
+            Vượt chế độ Không làm phiền và tự nhắc lại khi quá hạn 5 phút, 15 phút
           </Text>
         </View>
         <Switch
@@ -349,7 +349,7 @@ export function TaskEditorSheet({
 
       <View style={styles.section}>
         <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary }]}>
-          Thời gian Báo lại (Snooze)
+          Thời gian báo lại
         </Text>
         <View style={styles.wrapRow}>
           {SNOOZES.map((m) => {

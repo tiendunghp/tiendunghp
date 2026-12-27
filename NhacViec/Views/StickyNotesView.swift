@@ -29,7 +29,7 @@ struct StickyNotesView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Picker("Lọc", selection: $showPinnedOnly) {
                         Text("Tất cả (\(viewModel.notes.count))").tag(false)
-                        Text("Đang ghim Widget (\(viewModel.pinnedNotes.count))").tag(true)
+                        Text("Đang ghim (\(viewModel.pinnedNotes.count))").tag(true)
                     }
                     .pickerStyle(.segmented)
                     .padding(.horizontal, 16)
@@ -38,7 +38,7 @@ struct StickyNotesView: View {
                         ContentUnavailableView(
                             "Chưa có ghi chú",
                             systemImage: "note.text.badge.plus",
-                            description: Text("Tạo ghi chú dính màu để ghim lên màn hình chính iPhone.")
+                            description: Text("Tạo ghi chú dính màu để ghim lên màn hình chính.")
                         )
                         .padding(.top, 40)
                     } else {
@@ -60,8 +60,16 @@ struct StickyNotesView: View {
                     Button {
                         viewModel.isShowingQuickNoteSheet = true
                     } label: {
-                        Image(systemName: "square.and.pencil")
-                            .font(.title3)
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus")
+                                .font(.caption.weight(.bold))
+                            Text("Viết ghi chú")
+                                .font(.caption.weight(.bold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.indigo, in: Capsule())
                     }
                 }
             }
@@ -121,7 +129,7 @@ struct StickyNotesView: View {
             Button {
                 viewModel.togglePinNote(note)
             } label: {
-                Label(note.isPinnedToWidget ? "Bỏ ghim Widget" : "Ghim lên màn hình chính", systemImage: note.isPinnedToWidget ? "pin.slash" : "pin.fill")
+                Label(note.isPinnedToWidget ? "Bỏ ghim màn hình chính" : "Ghim lên màn hình chính", systemImage: note.isPinnedToWidget ? "pin.slash" : "pin.fill")
             }
 
             Button {
@@ -187,28 +195,16 @@ struct NoteEditorSheet: View {
                 .padding(16)
                 .background(color.backgroundColor, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
-                HStack(spacing: 12) {
-                    ForEach(StickyNoteColor.allCases) { option in
-                        Button {
-                            color = option
-                        } label: {
-                            Circle()
-                                .fill(option.backgroundColor)
-                                .frame(width: 30, height: 30)
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(color == option ? option.accentColor : Color.gray.opacity(0.3), lineWidth: color == option ? 3 : 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
+                HStack {
+                    StickyColorMenuButton(selectedColor: $color)
                     Spacer()
+                    Toggle(isOn: $isPinnedToWidget) {
+                        Label("Ghim màn hình", systemImage: "pin.fill")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .fixedSize()
+                    .tint(.indigo)
                 }
-
-                Toggle(isOn: $isPinnedToWidget) {
-                    Label("Ghim lên Widget màn hình chính", systemImage: "pin.fill")
-                }
-                .tint(.indigo)
 
                 HStack(spacing: 12) {
                     Button {

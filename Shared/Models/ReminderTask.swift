@@ -129,9 +129,9 @@ enum AlarmSoundOption: String, Codable, CaseIterable, Identifiable {
         case .gentleChime: return "Chuông gió dịu nhẹ"
         case .crystalBell: return "Chuông pha lê"
         case .urgentPulse: return "Báo hạn khẩn cấp"
-        case .morningMarimba: return "Marimba buổi sáng"
+        case .morningMarimba: return "Nhạc chuông buổi sáng"
         case .classicAlarm: return "Báo thức cổ điển"
-        case .systemDefault: return "Mặc định iPhone"
+        case .systemDefault: return "Mặc định điện thoại"
         }
     }
 
@@ -139,10 +139,10 @@ enum AlarmSoundOption: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .gentleChime: return "Êm dịu cho việc thường ngày"
         case .crystalBell: return "Trong trẻo, dễ nghe"
-        case .urgentPulse: return "Nhịp dồn dập cho deadline gấp"
+        case .urgentPulse: return "Nhịp dồn dập cho hạn chót gấp"
         case .morningMarimba: return "Tươi sáng, rõ ràng"
         case .classicAlarm: return "Tiếng bíp báo thức mạnh"
-        case .systemDefault: return "Âm thanh thông báo mặc định của iOS"
+        case .systemDefault: return "Âm thanh thông báo mặc định của máy"
         }
     }
 

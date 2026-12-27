@@ -4,7 +4,7 @@ import AppIntents
 @available(iOS 17.0, *)
 struct ToggleTaskCompletionIntent: AppIntent {
     static var title: LocalizedStringResource = "Đánh dấu hoàn thành nhắc việc"
-    static var description = IntentDescription("Tick hoàn thành hoặc bỏ tick nhắc việc ngay trên Widget màn hình chính.")
+    static var description = IntentDescription("Đánh dấu hoàn thành hoặc bỏ đánh dấu nhắc việc ngay trên tiện ích màn hình chính.")
 
     @Parameter(title: "Mã công việc")
     var taskID: String
@@ -37,7 +37,7 @@ struct ToggleTaskCompletionIntent: AppIntent {
 @available(iOS 17.0, *)
 struct SnoozeTaskIntent: AppIntent {
     static var title: LocalizedStringResource = "Báo lại nhắc việc"
-    static var description = IntentDescription("Dời hạn nhắc việc thêm một khoảng thời gian từ Widget.")
+    static var description = IntentDescription("Dời hạn nhắc việc thêm một khoảng thời gian từ tiện ích màn hình chính.")
 
     @Parameter(title: "Mã công việc")
     var taskID: String
@@ -64,7 +64,7 @@ struct SnoozeTaskIntent: AppIntent {
 @available(iOS 17.0, *)
 struct CyclePinnedNoteIntent: AppIntent {
     static var title: LocalizedStringResource = "Chuyển ghi chú ghim"
-    static var description = IntentDescription("Lật sang ghi chú dính tiếp theo hoặc trước đó ngay trên Widget màn hình chính.")
+    static var description = IntentDescription("Lật sang ghi chú dính tiếp theo hoặc trước đó ngay trên tiện ích màn hình chính.")
 
     @Parameter(title: "Hướng")
     var delta: Int
@@ -84,7 +84,7 @@ struct CyclePinnedNoteIntent: AppIntent {
 @available(iOS 17.0, *)
 struct QuickAddNoteIntent: AppIntent {
     static var title: LocalizedStringResource = "Ghi chú nhanh trên Nhắc Việc"
-    static var description = IntentDescription("Tạo nhanh một ghi chú mới và ghim lên Widget màn hình chính qua Siri hoặc Phím tắt.")
+    static var description = IntentDescription("Tạo nhanh một ghi chú mới và ghim lên màn hình chính qua phím tắt hoặc trợ lý giọng nói.")
 
     @Parameter(title: "Nội dung ghi chú")
     var content: String

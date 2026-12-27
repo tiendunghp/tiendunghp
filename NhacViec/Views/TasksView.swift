@@ -6,7 +6,6 @@ struct TasksView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // Filter pill bar
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(TaskFilter.allCases) { filter in
@@ -34,7 +33,7 @@ struct TasksView: View {
                     ContentUnavailableView(
                         "Không có nhắc việc",
                         systemImage: "bell.slash",
-                        description: Text("Chạm dấu + để tạo nhắc việc mới với chuông báo và lịch lặp.")
+                        description: Text("Chạm \"+ Tạo nhắc việc\" để thêm công việc mới kèm chuông báo và lịch lặp.")
                     )
                     .frame(maxHeight: .infinity)
                 } else {
@@ -75,14 +74,22 @@ struct TasksView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Nhắc việc & Báo hạn")
-            .searchable(text: $viewModel.searchQuery, prompt: "Tìm việc, thẻ tag...")
+            .searchable(text: $viewModel.searchQuery, prompt: "Tìm việc, nhãn phân loại...")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         viewModel.isCreatingNewTask = true
                     } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.title3)
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus")
+                                .font(.caption.weight(.bold))
+                            Text("Tạo nhắc việc")
+                                .font(.caption.weight(.bold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.indigo, in: Capsule())
                     }
                 }
             }
@@ -202,7 +209,7 @@ struct TaskEditorSheet: View {
                         .font(.body.weight(.semibold))
                     TextField("Ghi chú chi tiết (tùy chọn)", text: $notes, axis: .vertical)
                         .lineLimit(2...5)
-                    TextField("Thẻ tag (cách nhau bằng dấu phẩy)", text: $tagInput)
+                    TextField("Nhãn phân loại (cách nhau bằng dấu phẩy)", text: $tagInput)
                 }
 
                 Section("Thời gian & Lặp lại") {
@@ -251,15 +258,15 @@ struct TaskEditorSheet: View {
 
                     Toggle(isOn: $isTimeSensitive) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Báo khẩn cấp (Time-Sensitive)")
-                            Text("Xuyên chế độ Tập trung & nhắc lại khi quá hạn 5p, 15p")
+                            Text("Báo khẩn cấp")
+                            Text("Vượt chế độ Tập trung và nhắc lại khi quá hạn 5 phút, 15 phút")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
                     .tint(.orange)
 
-                    Picker("Báo lại (Snooze)", selection: $snoozeMinutes) {
+                    Picker("Thời gian báo lại", selection: $snoozeMinutes) {
                         Text("5 phút").tag(5)
                         Text("10 phút").tag(10)
                         Text("15 phút").tag(15)
@@ -275,7 +282,7 @@ struct TaskEditorSheet: View {
                         Button {
                             viewModel.toggleLiveActivity(for: existingTask)
                         } label: {
-                            Label("Bật/tắt đếm ngược trên Dynamic Island", systemImage: "platter.filled.top.iphone")
+                            Label("Bật/tắt đếm ngược Đảo trực tiếp", systemImage: "platter.filled.top.iphone")
                         }
 
                         Button(role: .destructive) {

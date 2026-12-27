@@ -42,6 +42,7 @@ interface AppStoreValue {
     color: StickyColorId;
     pinToWidget: boolean;
     deadlinePreset: QuickDeadlinePreset;
+    customDueAt?: number | null;
   }) => void;
   upsertNote: (note: StickyNote) => void;
   togglePinNote: (noteId: string) => void;
@@ -229,12 +230,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       color,
       pinToWidget,
       deadlinePreset,
+      customDueAt,
     }: {
       title: string;
       content: string;
       color: StickyColorId;
       pinToWidget: boolean;
       deadlinePreset: QuickDeadlinePreset;
+      customDueAt?: number | null;
     }) => {
       const cleanTitle = title.trim();
       const cleanContent = content.trim();
@@ -244,7 +247,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       const now = Date.now();
       let linkedTaskId: string | null = null;
 
-      const dueAt = resolvePresetTimestamp(deadlinePreset, now);
+      const dueAt = customDueAt ?? resolvePresetTimestamp(deadlinePreset, now);
       if (dueAt) {
         linkedTaskId = `task_${now}`;
         const newTask: ReminderTask = {
@@ -253,7 +256,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           notes: cleanTitle ? cleanContent : '',
           dueAt,
           isCompleted: false,
-          priority: deadlinePreset === '15m' ? 'urgent' : 'high',
+          priority: dueAt - now <= 30 * 60_000 ? 'urgent' : 'high',
           repeatRule: 'none',
           advanceAlerts: preferences.defaultAdvanceAlerts,
           alarmSound: preferences.defaultSound,
@@ -293,9 +296,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (linkedTaskId) {
-        showToast('Đã lưu ghi chú, ghim Widget & đặt chuông!');
+        showToast('Đã lưu ghi chú, ghim màn hình chính và đặt chuông!');
       } else if (pinToWidget) {
-        showToast('Đã lưu & ghim lên Widget màn hình chính');
+        showToast('Đã lưu và ghim lên màn hình chính');
       } else {
         showToast('Đã lưu ghi chú');
       }

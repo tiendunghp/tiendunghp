@@ -51,9 +51,7 @@ export function TasksScreen({ onOpenNewTask, onEditTask }: TasksScreenProps) {
         <Text style={[styles.pageTitle, { color: theme.colors.text, fontSize: metrics.titleFontSize }]}>
           Nhắc việc & Báo hạn
         </Text>
-        {theme.platform === 'ios' && (
-          <AdaptiveButton label="+ Tạo mới" compact onPress={onOpenNewTask} />
-        )}
+        <AdaptiveButton label="+ Tạo nhắc việc" compact onPress={onOpenNewTask} />
       </View>
 
       {/* Search bar */}
@@ -71,7 +69,7 @@ export function TasksScreen({ onOpenNewTask, onEditTask }: TasksScreenProps) {
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Tìm công việc, thẻ tag..."
+          placeholder="Tìm công việc, nhãn phân loại..."
           placeholderTextColor={theme.colors.textMuted}
           style={[styles.searchInput, { color: theme.colors.text }]}
         />

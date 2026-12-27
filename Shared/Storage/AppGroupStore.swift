@@ -225,8 +225,8 @@ final class AppGroupStore {
 
         return [
             ReminderTask(
-                title: "Nộp báo cáo tuần cho sếp",
-                notes: "Đính kèm bảng số liệu KPI tháng 12 và slide tóm tắt tiến độ.",
+                title: "Nộp báo cáo tuần",
+                notes: "Đính kèm bảng số liệu kết quả và tài liệu tóm tắt tiến độ.",
                 dueDate: in45Min,
                 priority: .urgent,
                 repeatRule: .weekly,
@@ -237,8 +237,8 @@ final class AppGroupStore {
                 tags: ["Công việc", "Gấp"]
             ),
             ReminderTask(
-                title: "Thanh toán hóa đơn điện & Internet",
-                notes: "Kiểm tra app ngân hàng trước 18:00 để tránh trễ hạn.",
+                title: "Thanh toán hóa đơn điện & mạng",
+                notes: "Kiểm tra ứng dụng ngân hàng trước 18:00 để tránh trễ hạn.",
                 dueDate: in3Hours,
                 priority: .high,
                 repeatRule: .monthly,
@@ -249,8 +249,8 @@ final class AppGroupStore {
                 tags: ["Cá nhân", "Hóa đơn"]
             ),
             ReminderTask(
-                title: "Họp nhóm chốt tính năng iOS mới",
-                notes: "Chuẩn bị demo Widget màn hình chính và chuông báo hạn.",
+                title: "Họp nhóm chốt kế hoạch tuần mới",
+                notes: "Chuẩn bị nội dung trao đổi và kiểm tra các đầu việc quan trọng.",
                 dueDate: tomorrowMorning,
                 priority: .medium,
                 repeatRule: .none,
@@ -261,7 +261,7 @@ final class AppGroupStore {
                 tags: ["Công việc"]
             ),
             ReminderTask(
-                title: "Uống vitamin & tập thể dục 30 phút",
+                title: "Uống nước & tập thể dục 30 phút",
                 notes: "Nhắc lặp lại mỗi ngày.",
                 dueDate: in3Days,
                 priority: .low,
@@ -279,7 +279,7 @@ final class AppGroupStore {
         [
             StickyNote(
                 title: "Việc cần nhớ hôm nay",
-                content: "• Gọi anh Minh chốt lịch thứ 5\n• Mua cà phê hạt & sữa tươi\n• Gửi file hợp đồng bản PDF",
+                content: "• Gọi anh Minh chốt lịch thứ 5\n• Mua cà phê hạt & sữa tươi\n• Gửi bản hợp đồng đã ký",
                 color: .sunshine,
                 isPinnedToWidget: true,
                 pinOrder: 0,
@@ -288,7 +288,7 @@ final class AppGroupStore {
             ),
             StickyNote(
                 title: "Ý tưởng nhanh",
-                content: "Thiết kế giao diện tối giản, mở app là viết ghi chú được ngay không cần bấm nhiều bước.",
+                content: "Mở ứng dụng là viết ghi chú được ngay và hẹn giờ báo chuông chỉ trong một chạm.",
                 color: .mint,
                 isPinnedToWidget: true,
                 pinOrder: 1,

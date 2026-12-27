@@ -165,6 +165,7 @@ struct DeadlineCountdownWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: DeadlineCountdownProvider()) { entry in
             DeadlineCountdownWidgetView(entry: entry)
+                .environment(\.locale, Locale(identifier: "vi_VN"))
         }
         .configurationDisplayName("Đếm ngược hạn chót")
         .description("Hiển thị đồng hồ đếm ngược đến hạn chót gần nhất trên màn hình chính và màn hình khóa.")

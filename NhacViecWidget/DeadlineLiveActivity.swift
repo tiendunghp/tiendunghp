@@ -48,6 +48,7 @@ struct DeadlineLiveActivity: Widget {
                 }
             }
             .padding(14)
+            .environment(\.locale, Locale(identifier: "vi_VN"))
             .activityBackgroundTint(Color(.systemBackground).opacity(0.95))
             .activitySystemActionForegroundColor(.indigo)
         } dynamicIsland: { context in

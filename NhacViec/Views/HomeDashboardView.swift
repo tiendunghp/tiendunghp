@@ -8,17 +8,29 @@ struct HomeDashboardView: View {
     @State private var quickContent: String = ""
     @State private var quickColor: StickyNoteColor = .sunshine
     @State private var pinToWidget: Bool = true
-    @State private var deadlinePreset: QuickDeadlinePreset = .none
+    @State private var selectedPreset: QuickDeadlinePreset? = nil
+    @State private var isCustomDateEnabled: Bool = false
+    @State private var customDueDate: Date = Date().addingTimeInterval(3600)
     @FocusState private var isComposerFocused: Bool
+
+    private var effectiveScheduledDate: Date? {
+        if isCustomDateEnabled {
+            return customDueDate
+        }
+        return selectedPreset?.targetDate()
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(spacing: 16) {
+                    // Compact single-line personalized title + "+ Tạo nhắc việc" button
+                    headerBar
+
                     // 1. Instant Quick Note Composer right on the Home Screen
                     quickNoteComposerCard
 
-                    // 2. Nearest Deadline Countdown + Dynamic Island Toggle
+                    // 2. Nearest Deadline Countdown + Đảo trực tiếp Toggle
                     if let urgentTask = viewModel.nextUrgentDeadline {
                         nextDeadlineCard(task: urgentTask)
                     }
@@ -26,24 +38,16 @@ struct HomeDashboardView: View {
                     // 3. Today's Tasks & Deadlines
                     todayTasksSection
 
-                    // 4. Pinned Sticky Notes preview (mirrors iPhone Home Screen Widget)
+                    // 4. Pinned Sticky Notes preview
                     pinnedNotesSection
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 8)
+                .padding(.top, 10)
                 .padding(.bottom, 28)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Nhắc Việc")
+            .toolbar(.hidden, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        viewModel.isCreatingNewTask = true
-                    } label: {
-                        Label("Thêm nhắc việc", systemImage: "plus.circle.fill")
-                            .font(.title3)
-                    }
-                }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Xong") {
@@ -55,10 +59,43 @@ struct HomeDashboardView: View {
         }
     }
 
+    // MARK: - Compact Single-Line Header
+
+    private var headerBar: some View {
+        HStack(spacing: 8) {
+            Text("Nhắc Việc cho Lê Tiến Dũng")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.62)
+                .layoutPriority(1)
+
+            Spacer(minLength: 4)
+
+            Button {
+                viewModel.isCreatingNewTask = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "plus")
+                        .font(.caption.weight(.bold))
+                    Text("Tạo nhắc việc")
+                        .font(.caption.weight(.bold))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(Color.indigo, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+        }
+    }
+
     // MARK: - Quick Note Composer Card
 
     private var quickNoteComposerCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 11) {
             HStack {
                 Label("Viết ghi chú nhanh", systemImage: "square.and.pencil")
                     .font(.headline)
@@ -71,13 +108,13 @@ struct HomeDashboardView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: pinToWidget ? "pin.fill" : "pin.slash")
-                        Text(pinToWidget ? "Ghim Widget" : "Không ghim")
+                        Text(pinToWidget ? "Ghim màn hình" : "Không ghim")
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(pinToWidget ? quickColor.accentColor : quickColor.inkColor.opacity(0.6))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Color.white.opacity(0.65), in: Capsule())
+                    .background(Color.white.opacity(0.68), in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -99,32 +136,60 @@ struct HomeDashboardView: View {
                     .font(.body)
                     .foregroundStyle(quickColor.inkColor)
                     .scrollContentBackground(.hidden)
-                    .frame(minHeight: 74, maxHeight: 130)
+                    .frame(minHeight: 72, maxHeight: 126)
                     .focused($isComposerFocused)
             }
             .padding(8)
             .background(Color.white.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-            // Quick deadline preset strip (turns note into an alarmed reminder in 1 tap)
+            // Quick deadline strip: Custom Date & Time Picker button + 1-tap presets (no "Chỉ ghi chú")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    Button {
+                        withAnimation(.snappy(duration: 0.22)) {
+                            isCustomDateEnabled.toggle()
+                            if isCustomDateEnabled {
+                                selectedPreset = nil
+                                if customDueDate < Date() {
+                                    customDueDate = Date().addingTimeInterval(3600)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "calendar.badge.clock")
+                                .font(.caption2.weight(.bold))
+                            Text(isCustomDateEnabled ? customDueDate.formatted(date: .numeric, time: .shortened) : "Chọn ngày giờ")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            isCustomDateEnabled ? quickColor.accentColor : Color.white.opacity(0.75),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(isCustomDateEnabled ? Color.white : quickColor.inkColor)
+                    }
+                    .buttonStyle(.plain)
+
                     ForEach(QuickDeadlinePreset.allCases) { preset in
-                        let isSelected = deadlinePreset == preset
+                        let isSelected = !isCustomDateEnabled && selectedPreset == preset
                         Button {
-                            deadlinePreset = preset
+                            withAnimation(.snappy(duration: 0.2)) {
+                                isCustomDateEnabled = false
+                                selectedPreset = (selectedPreset == preset) ? nil : preset
+                            }
                         } label: {
                             HStack(spacing: 4) {
-                                if preset != .none {
-                                    Image(systemName: "bell.fill")
-                                        .font(.caption2)
-                                }
+                                Image(systemName: "bell.fill")
+                                    .font(.caption2)
                                 Text(preset.rawValue)
                                     .font(.caption.weight(.semibold))
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background(
-                                isSelected ? quickColor.accentColor : Color.white.opacity(0.65),
+                                isSelected ? quickColor.accentColor : Color.white.opacity(0.68),
                                 in: Capsule()
                             )
                             .foregroundStyle(isSelected ? Color.white : quickColor.inkColor)
@@ -134,29 +199,41 @@ struct HomeDashboardView: View {
                 }
             }
 
-            // Color dots + Save action
-            HStack {
+            if isCustomDateEnabled {
                 HStack(spacing: 8) {
-                    ForEach(StickyNoteColor.allCases) { colorOption in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                quickColor = colorOption
-                            }
-                        } label: {
-                            Circle()
-                                .fill(colorOption.backgroundColor)
-                                .frame(width: 24, height: 24)
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(
-                                            quickColor == colorOption ? colorOption.accentColor : Color.black.opacity(0.15),
-                                            lineWidth: quickColor == colorOption ? 2.5 : 1
-                                        )
-                                )
+                    DatePicker(
+                        "Hạn nhắc",
+                        selection: $customDueDate,
+                        in: Date()...,
+                        displayedComponents: [.date, .hourAndMinute]
+                    )
+                    .labelsHidden()
+                    .datePickerStyle(.compact)
+                    .tint(quickColor.accentColor)
+
+                    Spacer()
+
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            isCustomDateEnabled = false
                         }
-                        .buttonStyle(.plain)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(quickColor.inkColor.opacity(0.55))
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Bỏ chọn ngày giờ")
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Color.white.opacity(0.68), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            // Bottom row: Single multi-color dropdown button + Save button
+            HStack {
+                StickyColorMenuButton(selectedColor: $quickColor)
 
                 Spacer()
 
@@ -164,8 +241,8 @@ struct HomeDashboardView: View {
                     saveQuickNote()
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: deadlinePreset == .none ? "checkmark" : "bell.badge.fill")
-                        Text(deadlinePreset == .none ? "Lưu ghi chú" : "Lưu & Báo hạn")
+                        Image(systemName: effectiveScheduledDate == nil ? "checkmark" : "bell.badge.fill")
+                        Text(effectiveScheduledDate == nil ? "Lưu ghi chú" : "Lưu & Báo hạn")
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
@@ -188,11 +265,12 @@ struct HomeDashboardView: View {
             content: quickContent,
             color: quickColor,
             pinToWidget: pinToWidget,
-            deadlinePreset: deadlinePreset
+            scheduledDate: effectiveScheduledDate
         )
         quickTitle = ""
         quickContent = ""
-        deadlinePreset = .none
+        selectedPreset = nil
+        isCustomDateEnabled = false
         isComposerFocused = false
     }
 
@@ -226,7 +304,7 @@ struct HomeDashboardView: View {
                 Spacer()
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button {
                     viewModel.toggleTask(task)
                 } label: {
@@ -244,7 +322,7 @@ struct HomeDashboardView: View {
                 } label: {
                     Label("+\(task.snoozeMinutes)p", systemImage: "zzz")
                         .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 8)
                         .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .foregroundStyle(.orange)
@@ -254,9 +332,9 @@ struct HomeDashboardView: View {
                 Button {
                     viewModel.toggleLiveActivity(for: task)
                 } label: {
-                    Label(isLiveActive ? "Đang bật đảo" : "Dynamic Island", systemImage: isLiveActive ? "dot.radiowaves.left.and.right" : "platter.filled.top.iphone")
+                    Label(isLiveActive ? "Đang bật đảo" : "Đảo trực tiếp", systemImage: isLiveActive ? "dot.radiowaves.left.and.right" : "platter.filled.top.iphone")
                         .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 8)
                         .background(isLiveActive ? Color.indigo : Color.indigo.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .foregroundStyle(isLiveActive ? .white : .indigo)
@@ -317,7 +395,7 @@ struct HomeDashboardView: View {
     private var pinnedNotesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("Đang ghim trên Widget (\(viewModel.pinnedNotes.count))", systemImage: "pin.fill")
+                Label("Đang ghim màn hình chính (\(viewModel.pinnedNotes.count))", systemImage: "pin.fill")
                     .font(.headline)
                 Spacer()
                 Button("Quản lý") {
@@ -327,7 +405,7 @@ struct HomeDashboardView: View {
             }
 
             if viewModel.pinnedNotes.isEmpty {
-                Text("Chưa có ghi chú nào được ghim lên màn hình chính iPhone.")
+                Text("Chưa có ghi chú nào được ghim lên màn hình chính.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)

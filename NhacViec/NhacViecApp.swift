@@ -86,6 +86,7 @@ struct NhacViecApp: App {
             } else {
                 MainTabView()
                     .environmentObject(viewModel)
+                    .environment(\.locale, Locale(identifier: "vi_VN"))
                     .onAppear {
                         appDelegate.onDeepLink = { url in
                             viewModel.handleDeepLink(url)

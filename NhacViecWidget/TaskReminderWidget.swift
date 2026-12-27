@@ -142,9 +142,10 @@ struct TaskReminderWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: TaskReminderTimelineProvider()) { entry in
             TaskReminderWidgetView(entry: entry)
+                .environment(\.locale, Locale(identifier: "vi_VN"))
         }
         .configurationDisplayName("Nhắc việc tương tác")
-        .description("Xem hạn chót, tick hoàn thành hoặc báo lại +15p ngay trên màn hình chính iPhone.")
+        .description("Xem hạn chót, đánh dấu hoàn thành hoặc báo lại thêm 15 phút ngay trên màn hình chính.")
         .supportedFamilies([.systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }

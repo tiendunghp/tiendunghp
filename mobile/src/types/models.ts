@@ -81,12 +81,12 @@ export const ALARM_SOUNDS: AlarmSoundMeta[] = [
     id: 'urgent_pulse',
     filename: 'urgent_pulse.wav',
     title: 'Báo hạn khẩn cấp',
-    subtitle: 'Nhịp dồn dập cho deadline gấp',
+    subtitle: 'Nhịp dồn dập cho hạn chót gấp',
   },
   {
     id: 'morning_marimba',
     filename: 'morning_marimba.wav',
-    title: 'Marimba buổi sáng',
+    title: 'Nhạc chuông buổi sáng',
     subtitle: 'Tươi sáng, rõ ràng',
   },
   {
@@ -98,8 +98,8 @@ export const ALARM_SOUNDS: AlarmSoundMeta[] = [
   {
     id: 'default',
     filename: null,
-    title: 'Mặc định thiết bị',
-    subtitle: 'Âm thanh thông báo mặc định của iOS / Android',
+    title: 'Mặc định điện thoại',
+    subtitle: 'Âm thanh thông báo mặc định của máy',
   },
 ];
 
