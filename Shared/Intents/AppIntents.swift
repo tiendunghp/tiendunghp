@@ -62,6 +62,33 @@ struct ToggleSharedListItemIntent: AppIntent {
 }
 
 @available(iOS 17.0, *)
+struct TogglePlanStepIntent: AppIntent {
+    static var title: LocalizedStringResource = "Đánh dấu hoàn thành bước kế hoạch"
+    static var description = IntentDescription("Đánh dấu xong một bước trong kế hoạch ngay trên tiện ích màn hình chính.")
+
+    @Parameter(title: "Mã kế hoạch")
+    var planID: String
+
+    @Parameter(title: "Mã bước")
+    var stepID: String
+
+    init() {}
+
+    init(planID: String, stepID: String) {
+        self.planID = planID
+        self.stepID = stepID
+    }
+
+    func perform() async throws -> some IntentResult {
+        guard let pUUID = UUID(uuidString: planID), let sUUID = UUID(uuidString: stepID) else {
+            return .result()
+        }
+        _ = AppGroupStore.shared.togglePlanStepCompletion(planID: pUUID, stepID: sUUID)
+        return .result()
+    }
+}
+
+@available(iOS 17.0, *)
 struct SnoozeTaskIntent: AppIntent {
     static var title: LocalizedStringResource = "Báo lại nhắc việc"
     static var description = IntentDescription("Dời hạn nhắc việc thêm một khoảng thời gian từ tiện ích màn hình chính.")

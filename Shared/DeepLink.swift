@@ -11,6 +11,8 @@ enum DeepLink: Equatable {
     case microStart(UUID)
     case sharedList(UUID)
     case sharedCapture(url: String, title: String)
+    case planTab
+    case planFocus(planID: UUID, stepID: UUID)
 
     var url: URL {
         switch self {
@@ -37,6 +39,10 @@ enum DeepLink: Equatable {
                 URLQueryItem(name: "title", value: title)
             ]
             return comps.url ?? URL(string: "\(Self.scheme)://quick-task")!
+        case .planTab:
+            return URL(string: "\(Self.scheme)://plan-tab")!
+        case .planFocus(let planID, let stepID):
+            return URL(string: "\(Self.scheme)://plan-focus/\(planID.uuidString)/\(stepID.uuidString)")!
         }
     }
 
@@ -77,6 +83,15 @@ enum DeepLink: Equatable {
             let sharedURL = comps?.queryItems?.first(where: { $0.name == "url" })?.value ?? ""
             let title = comps?.queryItems?.first(where: { $0.name == "title" })?.value ?? ""
             self = .sharedCapture(url: sharedURL, title: title)
+        case "plan-tab":
+            self = .planTab
+        case "plan-focus":
+            guard pathComponents.count >= 2,
+                  let pUUID = UUID(uuidString: pathComponents[0]),
+                  let sUUID = UUID(uuidString: pathComponents[1]) else {
+                return nil
+            }
+            self = .planFocus(planID: pUUID, stepID: sUUID)
         default:
             return nil
         }

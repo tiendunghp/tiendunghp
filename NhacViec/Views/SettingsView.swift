@@ -137,7 +137,7 @@ struct SettingsView: View {
 
                 Section("Nút Tác vụ & Tiện ích màn hình chính") {
                     VStack(alignment: .leading, spacing: 8) {
-                        guideStep(number: "1", text: "Nhấn giữ màn hình chính → chạm (+) → tìm \"Nhắc Việc\" để thêm tiện ích: Nhắc việc (Nhỏ/Vừa/Lớn), Ghi chú dính màu, Đoán việc tiếp theo, Đếm ngược cột mốc hoặc Chế độ chờ ngang (StandBy).")
+                        guideStep(number: "1", text: "Nhấn giữ màn hình chính → chạm (+) → tìm \"Nhắc Việc\" để thêm tiện ích: Nhắc việc (Nhỏ/Vừa/Lớn), Ghi chú dính màu, Thanh tiến độ Kế hoạch, Chuỗi chặng Kế hoạch, Đoán việc tiếp theo hoặc Chế độ chờ ngang (StandBy).")
                         guideStep(number: "2", text: "Gán Nút Tác vụ (Action Button): vào Cài đặt iPhone → Nút Tác vụ → Phím tắt → chọn \"Ghi chú giọng nói trên Nhắc Việc\".")
                         guideStep(number: "3", text: "Gắn Chế độ Tập trung: vào Cài đặt iPhone → Tập trung → Chọn Làm việc hoặc Cá nhân → Bộ lọc Tập trung → chọn \"Nhắc Việc\".")
                     }

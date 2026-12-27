@@ -58,10 +58,18 @@ enum SmartSnoozeOption: String, CaseIterable, Identifiable {
     }
 }
 
+struct PlanFocusCheckIn: Identifiable, Equatable {
+    let id = UUID()
+    let planID: UUID
+    let stepID: UUID
+    let stepTitle: String
+}
+
 @MainActor
 final class AppViewModel: ObservableObject {
     @Published var tasks: [ReminderTask] = []
     @Published var notes: [StickyNote] = []
+    @Published var plans: [ActionPlan] = []
     @Published var sharedLists: [SharedList] = []
     @Published var productivity: ProductivityData = ProductivityData()
     @Published var preferences: AppPreferences = AppPreferences()
@@ -87,6 +95,9 @@ final class AppViewModel: ObservableObject {
     // Anti-procrastination "Làm thử 2 phút" suggestion after >2 snoozes
     @Published var microStartSuggestionTask: ReminderTask? = nil
 
+    // Plan Focus Session completion check-in ("Bạn đã xong bước này chưa?")
+    @Published var pendingFocusCheckIn: PlanFocusCheckIn? = nil
+
     // Toast feedback banner
     @Published var toastMessage: String?
 
@@ -95,6 +106,7 @@ final class AppViewModel: ObservableObject {
     init(store: AppGroupStore = .shared) {
         self.store = store
         store.seedIfNeeded()
+        _ = store.autoFeedPlanStepsIntoToday(reloadWidgets: false)
         reloadFromStore()
         NotificationManager.shared.configureCategories()
         NotificationManager.shared.refreshAuthorizationStatus()
@@ -107,6 +119,7 @@ final class AppViewModel: ObservableObject {
     func reloadFromStore() {
         tasks = store.loadTasks()
         notes = store.loadNotes()
+        plans = store.loadPlans()
         sharedLists = store.loadSharedLists()
         productivity = store.loadProductivity()
         preferences = store.loadPreferences()
@@ -116,7 +129,8 @@ final class AppViewModel: ObservableObject {
             customBackgroundImage = nil
         }
         LiveActivityManager.shared.refreshActiveState()
-        if let activeID = LiveActivityManager.shared.activeTaskID {
+        if !LiveActivityManager.shared.isPlanFocusSession,
+           let activeID = LiveActivityManager.shared.activeTaskID {
             LiveActivityManager.shared.activeTask = tasks.first(where: { $0.id == activeID && !$0.isCompleted })
         }
     }
@@ -702,6 +716,212 @@ final class AppViewModel: ObservableObject {
         store.savePreferences(preferences)
     }
 
+    // MARK: - Action Plans ("Kế hoạch" Action Track)
+
+    var priorityPlan: ActionPlan? {
+        plans.first(where: { $0.isPriority && !$0.isFullyCompleted })
+            ?? plans.first(where: { !$0.isFullyCompleted })
+            ?? plans.first
+    }
+
+    func upsertPlan(_ plan: ActionPlan) {
+        if let idx = plans.firstIndex(where: { $0.id == plan.id }) {
+            plans[idx] = plan
+        } else {
+            if plan.isPriority {
+                for i in plans.indices { plans[i].isPriority = false }
+            }
+            plans.insert(plan, at: 0)
+        }
+        store.savePlans(plans)
+        if plan.autoFeedEnabled {
+            let fed = store.autoFeedPlanStepsIntoToday()
+            tasks = store.loadTasks()
+            if fed > 0 {
+                NotificationManager.shared.rescheduleAll(tasks: tasks)
+            }
+        }
+        FeedbackService.shared.gentleTap()
+        showToast("Đã lưu kế hoạch \"\(plan.title)\"")
+    }
+
+    func deletePlan(_ plan: ActionPlan) {
+        plans.removeAll { $0.id == plan.id }
+        store.savePlans(plans)
+        showToast("Đã xóa kế hoạch")
+    }
+
+    func setPriorityPlan(_ plan: ActionPlan) {
+        for i in plans.indices {
+            plans[i].isPriority = (plans[i].id == plan.id)
+        }
+        store.savePlans(plans)
+        FeedbackService.shared.gentleTap()
+        showToast("Đã đặt \"\(plan.title)\" làm kế hoạch ưu tiên số 1")
+    }
+
+    func togglePlanAutoFeed(_ plan: ActionPlan) {
+        guard let idx = plans.firstIndex(where: { $0.id == plan.id }) else { return }
+        plans[idx].autoFeedEnabled.toggle()
+        let enabled = plans[idx].autoFeedEnabled
+        store.savePlans(plans)
+        if enabled {
+            let fed = store.autoFeedPlanStepsIntoToday()
+            tasks = store.loadTasks()
+            NotificationManager.shared.rescheduleAll(tasks: tasks)
+            showToast(fed > 0 ? "Đã bật Tự bơm việc & đẩy \(fed) bước sang Hôm nay" : "Đã bật Tự bơm việc vào Hôm nay")
+        } else {
+            showToast("Đã tắt Tự bơm việc cho kế hoạch này")
+        }
+    }
+
+    func togglePlanStep(planID: UUID, stepID: UUID) {
+        let res = store.togglePlanStepCompletion(planID: planID, stepID: stepID)
+        if let blocker = res.blockedByTitle {
+            FeedbackService.shared.warningBuzz()
+            showToast("⛓️ Cần hoàn thành trước: \"\(blocker)\"")
+            return
+        }
+        plans = store.loadPlans()
+        tasks = store.loadTasks()
+        productivity = store.loadProductivity()
+
+        if let unlocked = res.unlockedStageTitle {
+            FeedbackService.shared.taskCompleted(
+                hapticsEnabled: preferences.enableHaptics,
+                soundEnabled: preferences.enableCompletionSound
+            )
+            let fed = store.autoFeedPlanStepsIntoToday()
+            if fed > 0 {
+                tasks = store.loadTasks()
+                NotificationManager.shared.rescheduleAll(tasks: tasks)
+            }
+            showToast("🎉 Hoàn thành 100% chặng! Đã mở khóa \(unlocked)")
+        } else if res.updatedPlan != nil {
+            FeedbackService.shared.substepToggled()
+            let fed = store.autoFeedPlanStepsIntoToday()
+            if fed > 0 {
+                tasks = store.loadTasks()
+                NotificationManager.shared.rescheduleAll(tasks: tasks)
+            }
+        }
+    }
+
+    func runAutoFeedNow() {
+        let count = store.autoFeedPlanStepsIntoToday()
+        tasks = store.loadTasks()
+        if count > 0 {
+            NotificationManager.shared.rescheduleAll(tasks: tasks)
+            FeedbackService.shared.gentleTap()
+            showToast("🚀 Đã bơm \(count) bước nhỏ nhất sang danh sách Hôm nay!")
+        } else {
+            showToast("Các bước ưu tiên hôm nay đã có sẵn trong danh sách Hôm nay")
+        }
+    }
+
+    func smartReschedulePlan(_ plan: ActionPlan) {
+        guard let idx = plans.firstIndex(where: { $0.id == plan.id }) else { return }
+        let moved = plans[idx].smartReschedule(from: Date())
+        store.savePlans(plans)
+        FeedbackService.shared.gentleTap()
+        showToast("✨ Đã rải đều \(moved) bước vào các ngày trống sắp tới!")
+    }
+
+    func logMinimumViableDay(for plan: ActionPlan) {
+        guard let idx = plans.firstIndex(where: { $0.id == plan.id }) else { return }
+        let added = plans[idx].logMinimumViableDay(on: Date())
+        store.savePlans(plans)
+        if added {
+            store.recordProductivityEvent(isSnooze: false, isHighPriority: true)
+            productivity = store.loadProductivity()
+            FeedbackService.shared.taskCompleted(
+                hapticsEnabled: preferences.enableHaptics,
+                soundEnabled: preferences.enableCompletionSound
+            )
+            showToast("🌱 Tuyệt vời! Đã giữ mạch Ngày tối thiểu (\(plan.minimumViableMinutes)p) hôm nay")
+        } else {
+            showToast("Bạn đã hoàn thành Ngày tối thiểu hôm nay rồi!")
+        }
+    }
+
+    func updatePlanAnchorNote(planID: UUID, note: String) {
+        guard let idx = plans.firstIndex(where: { $0.id == planID }) else { return }
+        plans[idx].anchorNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        store.savePlans(plans)
+        showToast("Đã cập nhật ghi chú \"Vì sao bắt đầu?\"")
+    }
+
+    func savePlanAnchorPhoto(planID: UUID, data: Data) {
+        guard let idx = plans.firstIndex(where: { $0.id == planID }),
+              let filename = store.savePlanAnchorImage(data, for: planID) else { return }
+        plans[idx].anchorImageFilename = filename
+        store.savePlans(plans)
+        showToast("Đã ghim ảnh truyền cảm hứng đầu kế hoạch!")
+    }
+
+    func loadPlanAnchorImage(for plan: ActionPlan) -> UIImage? {
+        guard let filename = plan.anchorImageFilename,
+              let data = store.loadPlanAnchorImageData(filename: filename) else {
+            return nil
+        }
+        return UIImage(data: data)
+    }
+
+    func startPlanFocusSession(plan: ActionPlan, step: PlanStep, durationMinutes: Int? = nil) {
+        if let blocker = plan.blockerStepTitle(for: step) {
+            FeedbackService.shared.warningBuzz()
+            showToast("⛓️ Chưa tới lượt — hãy xong \"\(blocker)\" trước")
+            return
+        }
+        FeedbackService.shared.gentleTap()
+        Task {
+            let result = await LiveActivityManager.shared.startPlanFocusSession(
+                plan: plan,
+                step: step,
+                durationMinutes: durationMinutes,
+                completedToday: completedTodayCount,
+                totalToday: totalTodayCount
+            )
+            switch result {
+            case .startedNative:
+                showToast("🎯 Bắt đầu Phiên tập trung \(durationMinutes ?? step.estimatedMinutes)p trên Đảo trực tiếp!")
+            case .startedInAppFallback(let reason):
+                showToast(reason)
+            case .stopped:
+                break
+            }
+        }
+    }
+
+    func triggerPlanFocusCheckIn() {
+        let mgr = LiveActivityManager.shared
+        guard mgr.isPlanFocusSession,
+              let planID = mgr.activePlanFocusID,
+              let stepID = mgr.activePlanFocusStepID else {
+            return
+        }
+        let title = mgr.activePlanFocusTitle ?? "Bước kế hoạch"
+        pendingFocusCheckIn = PlanFocusCheckIn(planID: planID, stepID: stepID, stepTitle: title)
+    }
+
+    func completePendingFocusCheckIn() {
+        guard let checkIn = pendingFocusCheckIn else { return }
+        pendingFocusCheckIn = nil
+        togglePlanStep(planID: checkIn.planID, stepID: checkIn.stepID)
+        endLiveActivity()
+    }
+
+    func extendPendingFocusBy5Minutes() {
+        guard let checkIn = pendingFocusCheckIn,
+              let plan = plans.first(where: { $0.id == checkIn.planID }),
+              let step = plan.allSteps.first(where: { $0.id == checkIn.stepID }) else {
+            pendingFocusCheckIn = nil
+            return
+        }
+        pendingFocusCheckIn = nil
+        startPlanFocusSession(plan: plan, step: step, durationMinutes: 5)
+    }
+
     // MARK: - Deep Link Handling
 
     func handleDeepLink(_ url: URL) {
@@ -751,6 +971,14 @@ final class AppViewModel: ObservableObject {
                 attachedURL: sharedURL
             )
             upsertTask(task)
+        case .planTab:
+            selectedTab = 3
+        case .planFocus(let planID, let stepID):
+            selectedTab = 3
+            if let plan = plans.first(where: { $0.id == planID }),
+               let step = plan.allSteps.first(where: { $0.id == stepID }) {
+                startPlanFocusSession(plan: plan, step: step)
+            }
         }
     }
 

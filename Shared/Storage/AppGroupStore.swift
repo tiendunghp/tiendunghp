@@ -84,26 +84,184 @@ final class AppGroupStore {
     private var prefsURL: URL { baseDirectory.appendingPathComponent("preferences.json") }
     private var sharedListsURL: URL { baseDirectory.appendingPathComponent("shared_lists.json") }
     private var productivityURL: URL { baseDirectory.appendingPathComponent("productivity.json") }
+    private var plansURL: URL { baseDirectory.appendingPathComponent("action_plans.json") }
     var customBackgroundPhotoURL: URL { baseDirectory.appendingPathComponent("custom_background.jpg") }
+    private let plansSeededFlagKey = "did_seed_action_plans_v3"
 
     // MARK: - Seed initial sample data on first run
 
     func seedIfNeeded() {
-        guard !defaults.bool(forKey: seededFlagKey) else { return }
-        if !FileManager.default.fileExists(atPath: tasksURL.path) {
-            saveTasks(Self.sampleTasks(), reloadWidgets: false)
+        var didChange = false
+        if !defaults.bool(forKey: seededFlagKey) {
+            if !FileManager.default.fileExists(atPath: tasksURL.path) {
+                saveTasks(Self.sampleTasks(), reloadWidgets: false)
+            }
+            if !FileManager.default.fileExists(atPath: notesURL.path) {
+                saveNotes(Self.sampleNotes(), reloadWidgets: false)
+            }
+            if !FileManager.default.fileExists(atPath: sharedListsURL.path) {
+                saveSharedLists(Self.sampleSharedLists(), reloadWidgets: false)
+            }
+            if !FileManager.default.fileExists(atPath: productivityURL.path) {
+                saveProductivity(ProductivityData.sampleData())
+            }
+            defaults.set(true, forKey: seededFlagKey)
+            didChange = true
         }
-        if !FileManager.default.fileExists(atPath: notesURL.path) {
-            saveNotes(Self.sampleNotes(), reloadWidgets: false)
+        if !defaults.bool(forKey: plansSeededFlagKey) {
+            if !FileManager.default.fileExists(atPath: plansURL.path) {
+                savePlans(ActionPlan.samplePlans(), reloadWidgets: false)
+            }
+            defaults.set(true, forKey: plansSeededFlagKey)
+            didChange = true
         }
-        if !FileManager.default.fileExists(atPath: sharedListsURL.path) {
-            saveSharedLists(Self.sampleSharedLists(), reloadWidgets: false)
+        if didChange {
+            reloadWidgets()
         }
-        if !FileManager.default.fileExists(atPath: productivityURL.path) {
-            saveProductivity(ProductivityData.sampleData())
+    }
+
+    // MARK: - Action Plans ("Kế hoạch" Action Track)
+
+    func loadPlans() -> [ActionPlan] {
+        queue.sync {
+            guard let data = try? Data(contentsOf: plansURL),
+                  let plans = try? decoder.decode([ActionPlan].self, from: data) else {
+                return []
+            }
+            return plans
         }
-        defaults.set(true, forKey: seededFlagKey)
-        reloadWidgets()
+    }
+
+    func savePlans(_ plans: [ActionPlan], reloadWidgets shouldReload: Bool = true) {
+        queue.sync {
+            if let data = try? encoder.encode(plans) {
+                try? data.write(to: plansURL, options: [.atomic])
+            }
+        }
+        if shouldReload {
+            reloadWidgets()
+        }
+    }
+
+    func priorityPlan() -> ActionPlan? {
+        let plans = loadPlans()
+        return plans.first(where: { $0.isPriority && !$0.isFullyCompleted })
+            ?? plans.first(where: { !$0.isFullyCompleted })
+            ?? plans.first
+    }
+
+    func savePlanAnchorImage(_ data: Data, for planID: UUID) -> String? {
+        let filename = "plan_anchor_\(planID.uuidString).jpg"
+        let url = baseDirectory.appendingPathComponent(filename)
+        queue.sync {
+            try? data.write(to: url, options: [.atomic])
+        }
+        return filename
+    }
+
+    func loadPlanAnchorImageData(filename: String) -> Data? {
+        let url = baseDirectory.appendingPathComponent(filename)
+        return queue.sync {
+            try? Data(contentsOf: url)
+        }
+    }
+
+    @discardableResult
+    func togglePlanStepCompletion(planID: UUID, stepID: UUID, reloadWidgets shouldReload: Bool = true) -> (updatedPlan: ActionPlan?, unlockedStageTitle: String?, blockedByTitle: String?) {
+        var plans = loadPlans()
+        guard let pIdx = plans.firstIndex(where: { $0.id == planID }) else {
+            return (nil, nil, nil)
+        }
+
+        let prevActiveStageIdx = plans[pIdx].activeStageIndex
+
+        for sIdx in plans[pIdx].stages.indices {
+            if let stIdx = plans[pIdx].stages[sIdx].steps.firstIndex(where: { $0.id == stepID }) {
+                let step = plans[pIdx].stages[sIdx].steps[stIdx]
+                if !step.isCompleted, let blocker = plans[pIdx].blockerStepTitle(for: step) {
+                    return (nil, nil, blocker)
+                }
+
+                plans[pIdx].stages[sIdx].steps[stIdx].isCompleted.toggle()
+                let nowDone = plans[pIdx].stages[sIdx].steps[stIdx].isCompleted
+                plans[pIdx].stages[sIdx].steps[stIdx].completedAt = nowDone ? Date() : nil
+
+                let updatedPlan = plans[pIdx]
+                savePlans(plans, reloadWidgets: shouldReload)
+
+                // Sync any auto-fed ReminderTask linked to this plan step
+                var tasks = loadTasks()
+                if let tIdx = tasks.firstIndex(where: { $0.linkedPlanStepID == stepID }) {
+                    tasks[tIdx].isCompleted = nowDone
+                    tasks[tIdx].completedAt = nowDone ? Date() : nil
+                    tasks[tIdx].updatedAt = Date()
+                    saveTasks(tasks, reloadWidgets: shouldReload)
+                }
+
+                if nowDone {
+                    recordProductivityEvent(isSnooze: false, isHighPriority: true)
+                }
+
+                var unlockedTitle: String? = nil
+                let newActiveStageIdx = updatedPlan.activeStageIndex
+                if nowDone && newActiveStageIdx > prevActiveStageIdx && updatedPlan.stages.indices.contains(newActiveStageIdx) {
+                    unlockedTitle = updatedPlan.stages[newActiveStageIdx].title
+                }
+                return (updatedPlan, unlockedTitle, nil)
+            }
+        }
+        return (nil, nil, nil)
+    }
+
+    /// Auto-Feed: automatically pulls 1–2 smallest unblocked steps from active Auto-Feed plans into the Today task list.
+    @discardableResult
+    func autoFeedPlanStepsIntoToday(now: Date = Date(), reloadWidgets shouldReload: Bool = true) -> Int {
+        let plans = loadPlans()
+        var tasks = loadTasks()
+        let prefs = loadPreferences()
+        let cal = Calendar.current
+        let todayEvening = cal.date(bySettingHour: 18, minute: 0, second: 0, of: now) ?? now.addingTimeInterval(3600)
+        var addedCount = 0
+
+        for plan in plans where plan.autoFeedEnabled && !plan.isFullyCompleted {
+            let steps = plan.nextActionableSteps(limit: 2)
+            for step in steps {
+                // Skip if already present (completed or active)
+                if tasks.contains(where: { $0.linkedPlanStepID == step.id }) {
+                    continue
+                }
+                let dueDate: Date
+                if cal.isDateInToday(step.scheduledDate) && step.scheduledDate > now {
+                    dueDate = step.scheduledDate
+                } else {
+                    dueDate = todayEvening > now ? todayEvening : now.addingTimeInterval(3600)
+                }
+                let energy: EnergyLevel = step.estimatedMinutes <= 10 ? .quick : (step.estimatedMinutes <= 25 ? .medium : .deep)
+                let task = ReminderTask(
+                    title: "\(plan.emoji) \(step.title)",
+                    notes: "Tự động bơm từ kế hoạch: \(plan.title)",
+                    dueDate: dueDate,
+                    priority: plan.isPriority ? .high : .medium,
+                    advanceAlerts: prefs.defaultAdvanceAlerts,
+                    alarmSound: prefs.defaultSound,
+                    isTimeSensitive: plan.isPriority,
+                    snoozeMinutes: prefs.defaultSnoozeMinutes,
+                    tags: ["Kế hoạch", plan.title],
+                    energyLevel: energy,
+                    estimatedMinutes: step.estimatedMinutes,
+                    contextCategory: .personal,
+                    linkedPlanID: plan.id,
+                    linkedPlanStepID: step.id
+                )
+                tasks.insert(task, at: 0)
+                addedCount += 1
+            }
+        }
+
+        if addedCount > 0 {
+            saveTasks(tasks, reloadWidgets: shouldReload)
+        }
+        return addedCount
     }
 
     // MARK: - Tasks
@@ -138,6 +296,21 @@ final class AppGroupStore {
         tasks[idx].completedAt = tasks[idx].isCompleted ? Date() : nil
         tasks[idx].updatedAt = Date()
         let updated = tasks[idx]
+
+        // Bidirectional sync with linked ActionPlan step
+        if let planID = updated.linkedPlanID, let stepID = updated.linkedPlanStepID {
+            var plans = loadPlans()
+            if let pIdx = plans.firstIndex(where: { $0.id == planID }) {
+                for sIdx in plans[pIdx].stages.indices {
+                    if let stIdx = plans[pIdx].stages[sIdx].steps.firstIndex(where: { $0.id == stepID }) {
+                        plans[pIdx].stages[sIdx].steps[stIdx].isCompleted = updated.isCompleted
+                        plans[pIdx].stages[sIdx].steps[stIdx].completedAt = updated.completedAt
+                        savePlans(plans, reloadWidgets: false)
+                        break
+                    }
+                }
+            }
+        }
 
         var spawnedNext: ReminderTask?
         if updated.isCompleted {

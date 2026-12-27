@@ -180,4 +180,83 @@ final class NhacViecTests: XCTestCase {
         XCTAssertEqual(reloaded.theme.glassHighlightIntensity, 0.88, accuracy: 0.001)
         XCTAssertEqual(reloaded.theme.glassShadowDepth, 0.62, accuracy: 0.001)
     }
+
+    func testActionPlanStageGatingAndBlockers() {
+        let flightID = UUID()
+        let hotelID = UUID()
+        let plan = ActionPlan(
+            title: "Chuyến đi gia đình",
+            stages: [
+                PlanStage(orderIndex: 0, title: "Chặng 1", steps: [
+                    PlanStep(id: flightID, title: "Đặt vé máy bay", estimatedMinutes: 15),
+                    PlanStep(id: hotelID, title: "Đặt phòng khách sạn", estimatedMinutes: 20, dependsOnStepID: flightID)
+                ]),
+                PlanStage(orderIndex: 1, title: "Chặng 2", steps: [
+                    PlanStep(title: "Chuẩn bị hành lý", estimatedMinutes: 15)
+                ])
+            ]
+        )
+        store.savePlans([plan], reloadWidgets: false)
+
+        // Stage 2 is locked initially; hotel is blocked by flight
+        XCTAssertEqual(plan.activeStageIndex, 0)
+        XCTAssertFalse(plan.isStageUnlocked(1))
+        let blockedAttempt = store.togglePlanStepCompletion(planID: plan.id, stepID: hotelID, reloadWidgets: false)
+        XCTAssertEqual(blockedAttempt.blockedByTitle, "Đặt vé máy bay")
+
+        // Complete flight -> unblocks hotel
+        let step1 = store.togglePlanStepCompletion(planID: plan.id, stepID: flightID, reloadWidgets: false)
+        XCTAssertNil(step1.blockedByTitle)
+        XCTAssertNil(step1.unlockedStageTitle)
+
+        // Complete hotel -> finishes Stage 1 & unlocks Stage 2!
+        let step2 = store.togglePlanStepCompletion(planID: plan.id, stepID: hotelID, reloadWidgets: false)
+        XCTAssertEqual(step2.unlockedStageTitle, "Chặng 2")
+        XCTAssertEqual(step2.updatedPlan?.activeStageIndex, 1)
+        XCTAssertTrue(step2.updatedPlan?.isStageUnlocked(1) ?? false)
+    }
+
+    func testActionPlanHealthSmartRescheduleAndMinimumViableDay() {
+        let past = Date().addingTimeInterval(-5 * 86400)
+        var plan = ActionPlan(
+            title: "Đọc sách mỗi ngày",
+            createdAt: Date().addingTimeInterval(-10 * 86400),
+            targetEndDate: Date().addingTimeInterval(10 * 86400),
+            dailyNormalMinutes: 30,
+            minimumViableMinutes: 5,
+            stages: [
+                PlanStage(orderIndex: 0, title: "Chặng 1", steps: [
+                    PlanStep(title: "Đọc chương 1", estimatedMinutes: 30, scheduledDate: past),
+                    PlanStep(title: "Đọc chương 2", estimatedMinutes: 30, scheduledDate: past),
+                    PlanStep(title: "Đọc chương 3", estimatedMinutes: 30, scheduledDate: past)
+                ])
+            ]
+        )
+
+        XCTAssertEqual(plan.planHealth(), .atRisk)
+        let moved = plan.smartReschedule(from: Date())
+        XCTAssertEqual(moved, 3)
+        XCTAssertEqual(plan.overdueStepsCount(), 0)
+
+        XCTAssertTrue(plan.logMinimumViableDay(on: Date()))
+        XCTAssertTrue(plan.hasLoggedMinimumViableDay(on: Date()))
+    }
+
+    func testAIPlanGeneratorAndAutoFeedBidirectionalSync() {
+        let plan = VietnameseAIPlanGenerator.generate(from: "Tôi muốn chạy bộ được 5km trong 6 tuần tới")
+        XCTAssertGreaterThanOrEqual(plan.stages.count, 4)
+        XCTAssertEqual(PlanBlueprintsCatalog.all.count, 5)
+
+        store.savePlans([plan], reloadWidgets: false)
+        let fed = store.autoFeedPlanStepsIntoToday(reloadWidgets: false)
+        XCTAssertGreaterThanOrEqual(fed, 1)
+
+        let fedTask = store.loadTasks().first(where: { $0.linkedPlanID == plan.id })
+        XCTAssertNotNil(fedTask)
+
+        // Checking off the fed task in Today syncs back to ActionPlan step!
+        _ = store.toggleTaskCompletion(id: fedTask!.id)
+        let updatedPlan = store.loadPlans().first(where: { $0.id == plan.id })
+        XCTAssertEqual(updatedPlan?.completedStepsCount, 1)
+    }
 }

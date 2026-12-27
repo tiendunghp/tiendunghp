@@ -283,6 +283,8 @@ struct ReminderTask: Identifiable, Codable, Equatable {
     var isMilestone: Bool
     var attachedURL: String?
     var accountabilityBuddyName: String?
+    var linkedPlanID: UUID?
+    var linkedPlanStepID: UUID?
     var createdAt: Date
     var updatedAt: Date
 
@@ -310,6 +312,8 @@ struct ReminderTask: Identifiable, Codable, Equatable {
         isMilestone: Bool = false,
         attachedURL: String? = nil,
         accountabilityBuddyName: String? = nil,
+        linkedPlanID: UUID? = nil,
+        linkedPlanStepID: UUID? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
     ) {
@@ -336,6 +340,8 @@ struct ReminderTask: Identifiable, Codable, Equatable {
         self.isMilestone = isMilestone
         self.attachedURL = attachedURL
         self.accountabilityBuddyName = accountabilityBuddyName
+        self.linkedPlanID = linkedPlanID
+        self.linkedPlanStepID = linkedPlanStepID
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -366,6 +372,8 @@ struct ReminderTask: Identifiable, Codable, Equatable {
         isMilestone = try c.decodeIfPresent(Bool.self, forKey: .isMilestone) ?? false
         attachedURL = try c.decodeIfPresent(String.self, forKey: .attachedURL)
         accountabilityBuddyName = try c.decodeIfPresent(String.self, forKey: .accountabilityBuddyName)
+        linkedPlanID = try c.decodeIfPresent(UUID.self, forKey: .linkedPlanID)
+        linkedPlanStepID = try c.decodeIfPresent(UUID.self, forKey: .linkedPlanStepID)
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }

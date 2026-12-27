@@ -6,6 +6,8 @@ struct NhacViecWidgetBundle: WidgetBundle {
     var body: some Widget {
         TaskReminderWidget()
         StickyNoteWidget()
+        PlanProgressWidget()
+        PlanMilestonesTimelineWidget()
         SmartNextTaskWidget()
         MilestoneCountdownWidget()
         SharedListWidget()

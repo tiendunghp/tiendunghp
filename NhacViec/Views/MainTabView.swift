@@ -38,9 +38,9 @@ struct MainTabView: View {
                         }
                         .tag(2)
 
-                    ProductivityHubView()
+                    PlansView()
                         .tabItem {
-                            Label("Năng suất", systemImage: "chart.bar.fill")
+                            Label("Kế hoạch", systemImage: "map.fill")
                         }
                         .tag(3)
 
@@ -74,6 +74,38 @@ struct MainTabView: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.toastMessage)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: liveActivityManager.activeTaskID)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: isIslandExpanded)
+        .task(id: liveActivityManager.activePlanFocusEndDate) {
+            guard liveActivityManager.isPlanFocusSession,
+                  let endDate = liveActivityManager.activePlanFocusEndDate else { return }
+            let remaining = endDate.timeIntervalSinceNow
+            if remaining > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+            }
+            if !Task.isCancelled && liveActivityManager.isPlanFocusSession {
+                viewModel.triggerPlanFocusCheckIn()
+            }
+        }
+        .alert(
+            "Bạn đã xong bước này chưa?",
+            isPresented: Binding(
+                get: { viewModel.pendingFocusCheckIn != nil },
+                set: { if !$0 { viewModel.pendingFocusCheckIn = nil } }
+            ),
+            presenting: viewModel.pendingFocusCheckIn
+        ) { _ in
+            Button("Đã xong — đánh dấu hoàn thành!") {
+                viewModel.completePendingFocusCheckIn()
+            }
+            Button("Thêm 5 phút nữa") {
+                viewModel.extendPendingFocusBy5Minutes()
+            }
+            Button("Để sau", role: .cancel) {
+                viewModel.pendingFocusCheckIn = nil
+                viewModel.endLiveActivity()
+            }
+        } message: { checkIn in
+            Text("Phiên tập trung cho \"\(checkIn.stepTitle)\" đã kết thúc. Bạn muốn đánh dấu hoàn thành ngay không?")
+        }
         .alert(
             "Chỉ làm thử đúng 2 phút thôi!",
             isPresented: Binding(
@@ -158,22 +190,24 @@ struct MainTabView: View {
     }
 
     private func floatingLiveIslandBar(task: ReminderTask) -> some View {
+        let isPlanFocus = liveActivityManager.isPlanFocusSession
         let isTwoMin = liveActivityManager.isTwoMinuteMode
         let targetDate = liveActivityManager.activeCountdownTargetDate ?? task.dueDate
+        let tintColor: Color = isPlanFocus ? .cyan : (isTwoMin ? .mint : (task.isOverdue ? .red : .orange))
 
         return VStack(alignment: .leading, spacing: 10) {
             Button {
                 isIslandExpanded.toggle()
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: isTwoMin ? "bolt.circle.fill" : (task.isOverdue ? "exclamationmark.triangle.fill" : "alarm.fill"))
-                        .foregroundStyle(isTwoMin ? .mint : (task.isOverdue ? .red : .orange))
+                    Image(systemName: isPlanFocus ? "target" : (isTwoMin ? "bolt.circle.fill" : (task.isOverdue ? "exclamationmark.triangle.fill" : "alarm.fill")))
+                        .foregroundStyle(tintColor)
                         .font(.subheadline)
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(isTwoMin ? "Làm thử 2 phút (120s)" : "Đảo trực tiếp")
+                        Text(isPlanFocus ? "Phiên tập trung Kế hoạch" : (isTwoMin ? "Làm thử 2 phút (120s)" : "Đảo trực tiếp"))
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(isTwoMin ? .mint : .orange)
+                            .foregroundStyle(tintColor)
                         Text(task.title)
                             .font(.caption.weight(.bold))
                             .foregroundStyle(.white)
@@ -184,9 +218,9 @@ struct MainTabView: View {
 
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         let delta = targetDate.timeIntervalSince(context.date)
-                        Text(isTwoMin && delta <= 0 ? "Hoàn tất 2p!" : CountdownBadge.format(delta: delta))
+                        Text((isPlanFocus || isTwoMin) && delta <= 0 ? "Hết giờ!" : CountdownBadge.format(delta: delta))
                             .font(.caption.weight(.heavy).monospacedDigit())
-                            .foregroundStyle(isTwoMin ? .mint : (task.isOverdue ? .red : .orange))
+                            .foregroundStyle(tintColor)
                     }
 
                     Image(systemName: isIslandExpanded ? "chevron.up" : "chevron.down")
@@ -198,30 +232,45 @@ struct MainTabView: View {
 
             if isIslandExpanded {
                 HStack(spacing: 8) {
-                    Button {
-                        viewModel.snoozeTask(task, minutes: 10)
-                    } label: {
-                        Label("Báo lại 10p", systemImage: "zzz")
-                            .font(.caption.weight(.bold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 7)
-                            .background(Color.orange.opacity(0.24), in: Capsule())
-                            .foregroundStyle(.orange)
-                    }
-                    .buttonStyle(.plain)
+                    if isPlanFocus {
+                        Button {
+                            isIslandExpanded = false
+                            viewModel.triggerPlanFocusCheckIn()
+                        } label: {
+                            Label("Xong bước này?", systemImage: "checkmark.circle.fill")
+                                .font(.caption.weight(.bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 7)
+                                .background(Color.green.opacity(0.24), in: Capsule())
+                                .foregroundStyle(.green)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Button {
+                            viewModel.snoozeTask(task, minutes: 10)
+                        } label: {
+                            Label("Báo lại 10p", systemImage: "zzz")
+                                .font(.caption.weight(.bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 7)
+                                .background(Color.orange.opacity(0.24), in: Capsule())
+                                .foregroundStyle(.orange)
+                        }
+                        .buttonStyle(.plain)
 
-                    Button {
-                        viewModel.toggleTask(task)
-                        isIslandExpanded = false
-                    } label: {
-                        Label("Hoàn thành", systemImage: "checkmark.circle.fill")
-                            .font(.caption.weight(.bold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 7)
-                            .background(Color.green.opacity(0.24), in: Capsule())
-                            .foregroundStyle(.green)
+                        Button {
+                            viewModel.toggleTask(task)
+                            isIslandExpanded = false
+                        } label: {
+                            Label("Hoàn thành", systemImage: "checkmark.circle.fill")
+                                .font(.caption.weight(.bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 7)
+                                .background(Color.green.opacity(0.24), in: Capsule())
+                                .foregroundStyle(.green)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
 
                     Button {
                         isIslandExpanded = false
