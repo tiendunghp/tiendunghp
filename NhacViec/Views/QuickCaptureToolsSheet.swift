@@ -197,7 +197,8 @@ struct QuickCaptureToolsSheet: View {
     // MARK: - 2. Bill / Handwritten Note OCR
 
     private var ocrSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let accent = viewModel.preferences.theme.preset.accentColor
+        return VStack(alignment: .leading, spacing: 12) {
             Text("Chọn ảnh tờ hóa đơn điện, nước, cước mạng hoặc giấy ghi chú viết tay — ứng dụng tự nhận diện chữ tiếng Việt, số tiền và ngày hạn đóng.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -211,7 +212,7 @@ struct QuickCaptureToolsSheet: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(viewModel.preferences.theme.preset.accentColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .foregroundStyle(.white)
             }
 

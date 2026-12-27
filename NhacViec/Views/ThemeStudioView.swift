@@ -157,6 +157,8 @@ struct ThemeStudioView: View {
                 .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 
                 // Custom Device Photo Background
+                let customPhotoButtonTitle = viewModel.customBackgroundImage == nil ? "Chọn ảnh từ máy" : "Đổi ảnh nền khác"
+                let accentColor = theme.preset.accentColor
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Ảnh nền từ thư viện máy")
                         .font(.headline)
@@ -164,13 +166,13 @@ struct ThemeStudioView: View {
                     HStack(spacing: 10) {
                         PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
                             Label(
-                                viewModel.customBackgroundImage == nil ? "Chọn ảnh từ máy" : "Đổi ảnh nền khác",
+                                customPhotoButtonTitle,
                                 systemImage: "photo.on.rectangle.angled"
                             )
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 11)
-                            .background(theme.preset.accentColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(accentColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .foregroundStyle(.white)
                         }
 

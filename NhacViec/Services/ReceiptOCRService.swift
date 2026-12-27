@@ -16,17 +16,17 @@ enum ReceiptOCRService {
         }
 
         let lines: [String] = await withCheckedContinuation { continuation in
-            let request = VNRecognizeTextRequest { req, _ in
-                let observations = (req.results as? [VNRecognizedTextObservation]) ?? []
-                let strings = observations.compactMap { $0.topCandidates(1).first?.string }
-                continuation.resume(returning: strings)
-            }
-            request.recognitionLevel = .accurate
-            request.recognitionLanguages = ["vi-VN", "en-US"]
-            request.usesLanguageCorrection = true
-
-            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
             DispatchQueue.global(qos: .userInitiated).async {
+                let request = VNRecognizeTextRequest { req, _ in
+                    let observations = (req.results as? [VNRecognizedTextObservation]) ?? []
+                    let strings = observations.compactMap { $0.topCandidates(1).first?.string }
+                    continuation.resume(returning: strings)
+                }
+                request.recognitionLevel = .accurate
+                request.recognitionLanguages = ["vi-VN", "en-US"]
+                request.usesLanguageCorrection = true
+
+                let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
                 do {
                     try handler.perform([request])
                 } catch {

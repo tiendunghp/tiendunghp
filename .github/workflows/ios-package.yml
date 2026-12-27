@@ -20,6 +20,19 @@ on:
       - "project.yml"
       - ".github/workflows/ios-package.yml"
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Máy chủ macOS biên dịch (khuyên dùng macos-26-intel để không bị nghẽn hàng đợi arm64)"
+        type: choice
+        default: "macos-26-intel"
+        options:
+          - "macos-26-intel"
+          - "macos-15-intel"
+          - "macos-latest"
+      run_tests:
+        description: "Chạy bộ 14 unit test trên iPhone Simulator"
+        type: boolean
+        default: true
 
 concurrency:
   group: ios-macos-${{ github.ref }}
@@ -28,14 +41,24 @@ concurrency:
 jobs:
   build-test-package-ios:
     name: Build, Test & Package NhacViec.ipa (macOS Xcode)
-    runs-on: macos-latest
-    timeout-minutes: 25
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      - name: Show Xcode & Runner Environment
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+          fi
+          xcodegen --version
 
       - name: Generate Xcode project
         run: xcodegen generate
@@ -54,7 +77,8 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             AD_HOC_CODE_SIGNING_ALLOWED=NO
 
-      - name: Package NhacViec-iOS-Unsigned.ipa
+      - name: Package & Verify NhacViec-iOS-Unsigned.ipa
+        id: pkg
         run: |
           APP_PATH="build/Build/Products/Release-iphoneos/NhacViec.app"
           test -d "$APP_PATH" || { echo "Missing $APP_PATH"; exit 1; }
@@ -74,17 +98,21 @@ jobs:
           mkdir -p dist/Payload
           cp -R "$APP_PATH" dist/Payload/
           (cd dist && zip -r -y ../NhacViec-iOS-Unsigned.ipa Payload >/dev/null)
-          ls -lh NhacViec-iOS-Unsigned.ipa
+          unzip -tq NhacViec-iOS-Unsigned.ipa
+          IPA_SIZE=$(ls -lh NhacViec-iOS-Unsigned.ipa | awk '{print $5}')
+          echo "ipa_size=$IPA_SIZE" >> "$GITHUB_OUTPUT"
+          echo "[OK] Packaged & verified NhacViec-iOS-Unsigned.ipa ($IPA_SIZE)"
 
       - name: Upload NhacViec-iOS-Unsigned.ipa Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: NhacViec-iOS-Unsigned-IPA
           path: NhacViec-iOS-Unsigned.ipa
           retention-days: 30
 
       - name: Run Unit Tests on iPhone Simulator
-        timeout-minutes: 8
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
+        timeout-minutes: 10
         run: |
           SIM_ID=$(xcrun simctl list devices available iPhone --json | python3 -c "
           import json, sys
@@ -171,8 +199,26 @@ jobs:
 
       - name: Upload Signed IPA Artifact (when configured)
         if: steps.sign.outputs.has_signed == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: NhacViec-iOS-Signed-IPA
           path: ${{ runner.temp }}/SignedExport/*.ipa
           retention-days: 30
+
+      - name: Write Vietnamese Build Summary
+        run: |
+          {
+            echo "## ✅ Đóng gói Nhắc Việc cho Lê Tiến Dũng thành công!"
+            echo ""
+            echo "| Hạng mục | Kết quả |"
+            echo "|---|---|"
+            echo "| File cài iPhone (.ipa) | \`NhacViec-iOS-Unsigned.ipa\` (${{ steps.pkg.outputs.ipa_size }}) |"
+            echo "| Widget Extension & Đảo trực tiếp | Đã nhúng \`NhacViecWidgetExtension.appex\` |"
+            echo "| 5 Chuông báo tùy chỉnh (.wav) | Đã đóng gói đủ vào gốc ứng dụng |"
+            echo "| Kiểm tra toàn vẹn file .ipa | \`unzip -tq\` hợp lệ |"
+            echo ""
+            echo "### 📲 Cách cài lên iPhone bằng Apple ID miễn phí"
+            echo "1. Tải artifact **\`NhacViec-iOS-Unsigned-IPA\`** ở cuối trang này và giải nén."
+            echo "2. Mở **Sideloadly** (Windows/macOS) hoặc **AltStore / SideStore**, kéo file \`NhacViec-iOS-Unsigned.ipa\` vào."
+            echo "3. Đăng nhập Apple ID miễn phí → bấm **Start** → trên iPhone vào *Cài đặt → Cài đặt chung → Quản lý VPN & Thiết bị → Tin cậy*."
+          } >> "$GITHUB_STEP_SUMMARY"
