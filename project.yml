@@ -41,6 +41,13 @@ targets:
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true
         UIRequiresFullScreen: true
+        NSCalendarsFullAccessUsageDescription: "Nhắc Việc cần đọc lịch để tìm khoảng trống trong ngày và gợi ý công việc phù hợp."
+        NSCalendarsUsageDescription: "Nhắc Việc cần đọc lịch để tìm khoảng trống trong ngày và gợi ý công việc phù hợp."
+        NSLocationWhenInUseUsageDescription: "Nhắc Việc cần vị trí để tự động nhắc bạn khi về đến nhà."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "Nhắc Việc cần vị trí để tự động nhắc bạn khi về đến nhà."
+        NSSpeechRecognitionUsageDescription: "Nhắc Việc dùng nhận diện giọng nói tiếng Việt để tạo ghi chú và nhắc việc siêu tốc."
+        NSMicrophoneUsageDescription: "Nhắc Việc cần micro để chuyển giọng nói tiếng Việt thành nhắc việc."
+        NSPhotoLibraryUsageDescription: "Nhắc Việc cần truy cập thư viện ảnh để chọn hình nền và quét chữ trên hóa đơn."
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         CFBundleURLTypes:

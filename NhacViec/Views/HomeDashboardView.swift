@@ -13,59 +13,70 @@ struct HomeDashboardView: View {
     @State private var customDueDate: Date = Date().addingTimeInterval(3600)
     @FocusState private var isComposerFocused: Bool
 
+    private var theme: ThemeConfiguration { viewModel.preferences.theme }
+    private var accent: Color { theme.preset.accentColor }
+
     private var effectiveScheduledDate: Date? {
-        if isCustomDateEnabled {
-            return customDueDate
-        }
+        if isCustomDateEnabled { return customDueDate }
         return selectedPreset?.targetDate()
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    // Compact single-line personalized title + "+ Tạo nhắc việc" button
-                    headerBar
+            ZStack {
+                ThemedBackgroundView(config: theme, customImage: viewModel.customBackgroundImage)
 
-                    // 1. Instant Quick Note Composer right on the Home Screen
-                    quickNoteComposerCard
+                ScrollView {
+                    VStack(spacing: theme.compactDensity ? 12 : 16) {
+                        // Single-line header: Nhắc Việc cho Lê Tiến Dũng + "+ Tạo nhắc việc"
+                        headerBar
 
-                    // 2. Nearest Deadline Countdown + Đảo trực tiếp Toggle
-                    if let urgentTask = viewModel.nextUrgentDeadline {
-                        nextDeadlineCard(task: urgentTask)
+                        // Quick Utility Strip: Chủ đề, Nói/Gõ nhanh, Quét hóa đơn, Chế độ Tập trung, Đang mệt
+                        quickToolsStrip
+
+                        // 1. Instant Quick Note Composer right on the Home Screen
+                        quickNoteComposerCard
+
+                        // 2. Nearest Deadline Hero Card (with Smart Snooze, Chia nhỏ, Làm thử 2p, Đảo trực tiếp, Nhắc bạn)
+                        if let urgentTask = viewModel.nextUrgentDeadline {
+                            nextDeadlineCard(task: urgentTask)
+                        }
+
+                        // 3. Milestone Countdown Preview (if any)
+                        if let milestone = viewModel.milestoneTasks.first {
+                            milestonePreviewCard(milestone)
+                        }
+
+                        // 4. Today's Tasks & Deadlines
+                        todayTasksSection
+
+                        // 5. Pinned Sticky Notes preview
+                        pinnedNotesSection
                     }
-
-                    // 3. Today's Tasks & Deadlines
-                    todayTasksSection
-
-                    // 4. Pinned Sticky Notes preview
-                    pinnedNotesSection
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+                    .padding(.bottom, 28)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 28)
             }
-            .background(Color(.systemGroupedBackground))
             .toolbar(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("Xong") {
-                        isComposerFocused = false
-                    }
-                    .fontWeight(.semibold)
+                    Button("Xong") { isComposerFocused = false }
+                        .fontWeight(.semibold)
                 }
             }
         }
     }
 
-    // MARK: - Compact Single-Line Header
+    // MARK: - Single-Line Header
 
     private var headerBar: some View {
         HStack(spacing: 8) {
             Text("Nhắc Việc cho Lê Tiến Dũng")
                 .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(theme.usesLightHeaderText ? .white : .primary)
+                .shadow(color: theme.usesLightHeaderText ? .black.opacity(0.35) : .clear, radius: 3, y: 1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.62)
                 .layoutPriority(1)
@@ -85,10 +96,95 @@ struct HomeDashboardView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 7)
-                .background(Color.indigo, in: Capsule())
+                .background(accent, in: Capsule())
             }
             .buttonStyle(.plain)
             .fixedSize()
+        }
+    }
+
+    // MARK: - Quick Tools Strip (Theme, Voice/NLP, OCR, Focus Mode, Tired Mode)
+
+    private var quickToolsStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Button {
+                    viewModel.isShowingThemeStudio = true
+                } label: {
+                    Label("\(theme.preset.iconEmoji) Chủ đề", systemImage: "paintpalette.fill")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity), in: Capsule())
+                        .foregroundStyle(.primary)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    viewModel.quickCaptureInitialMode = .nlpVoice
+                    viewModel.isShowingQuickCaptureSheet = true
+                } label: {
+                    Label("Nói / Gõ nhanh", systemImage: "mic.fill")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity), in: Capsule())
+                        .foregroundStyle(accent)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    viewModel.quickCaptureInitialMode = .ocrScan
+                    viewModel.isShowingQuickCaptureSheet = true
+                } label: {
+                    Label("Quét hóa đơn", systemImage: "doc.text.viewfinder")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity), in: Capsule())
+                        .foregroundStyle(.primary)
+                }
+                .buttonStyle(.plain)
+
+                // Focus Mode filter toggle
+                Menu {
+                    Button("Tất cả (Công việc & Cá nhân)") { viewModel.setActiveFocusCategory(nil) }
+                    Button("Chế độ Làm việc") { viewModel.setActiveFocusCategory(.work) }
+                    Button("Chế độ Cá nhân") { viewModel.setActiveFocusCategory(.personal) }
+                } label: {
+                    Label(
+                        viewModel.preferences.activeFocusCategory?.title ?? "Tập trung: Tất cả",
+                        systemImage: "moon.circle.fill"
+                    )
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                        viewModel.preferences.activeFocusCategory != nil ? accent : Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity),
+                        in: Capsule()
+                    )
+                    .foregroundStyle(viewModel.preferences.activeFocusCategory != nil ? .white : .primary)
+                }
+
+                // Energy / Tired Mode toggle
+                Button {
+                    withAnimation(.snappy) {
+                        viewModel.isTiredMode.toggle()
+                    }
+                    FeedbackService.shared.gentleTap()
+                } label: {
+                    Label(viewModel.isTiredMode ? "Đang mệt: Việc nhẹ" : "Đang mệt?", systemImage: "bolt.heart.fill")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            viewModel.isTiredMode ? Color.green : Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(viewModel.isTiredMode ? .white : .primary)
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -136,13 +232,13 @@ struct HomeDashboardView: View {
                     .font(.body)
                     .foregroundStyle(quickColor.inkColor)
                     .scrollContentBackground(.hidden)
-                    .frame(minHeight: 72, maxHeight: 126)
+                    .frame(minHeight: theme.compactDensity ? 60 : 72, maxHeight: 120)
                     .focused($isComposerFocused)
             }
             .padding(8)
             .background(Color.white.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-            // Quick deadline strip: Custom Date & Time Picker button + 1-tap presets (no "Chỉ ghi chú")
+            // Date & time picker button + 1-tap presets (no "Chỉ ghi chú")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Button {
@@ -223,15 +319,13 @@ struct HomeDashboardView: View {
                             .foregroundStyle(quickColor.inkColor.opacity(0.55))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Bỏ chọn ngày giờ")
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .background(Color.white.opacity(0.68), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            // Bottom row: Single multi-color dropdown button + Save button
+            // Single composite color picker + Save
             HStack {
                 StickyColorMenuButton(selectedColor: $quickColor)
 
@@ -255,8 +349,11 @@ struct HomeDashboardView: View {
             }
         }
         .padding(16)
-        .background(quickColor.backgroundColor, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
+        .background(
+            quickColor.backgroundColor.opacity(theme.cardOpacity),
+            in: RoundedRectangle(cornerRadius: theme.cardCornerRadius, style: .continuous)
+        )
+        .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
     }
 
     private func saveQuickNote() {
@@ -278,7 +375,7 @@ struct HomeDashboardView: View {
 
     private func nextDeadlineCard(task: ReminderTask) -> some View {
         let isLiveActive = liveActivityManager.activeTaskID == task.id
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 11) {
             HStack {
                 Label(task.isOverdue ? "ĐANG QUÁ HẠN" : "HẠN CHÓT GẦN NHẤT", systemImage: task.isOverdue ? "exclamationmark.triangle.fill" : "flame.fill")
                     .font(.caption.weight(.bold))
@@ -289,21 +386,52 @@ struct HomeDashboardView: View {
                 CountdownBadge(dueDate: task.dueDate, isCompleted: task.isCompleted)
             }
 
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(task.title)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    HStack(spacing: 10) {
-                        Label(task.dueDate.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
-                        Label(task.alarmSound.title, systemImage: "bell.and.waves.left.and.right")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(task.title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                HStack(spacing: 10) {
+                    Label(task.dueDate.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
+                    Label(task.energyLevel.shortTitle, systemImage: task.energyLevel.iconName)
+                        .foregroundStyle(task.energyLevel.color)
+                    if let buddy = task.accountabilityBuddyName, !buddy.isEmpty {
+                        Label(buddy, systemImage: "person.fill")
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 }
-                Spacer()
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
 
+            // Inline Substeps (if broken down via Chia nhỏ)
+            if !task.substeps.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressView(value: task.substepProgress)
+                        .tint(accent)
+                    ForEach(task.substeps) { step in
+                        Button {
+                            viewModel.toggleSubstep(taskID: task.id, substepID: step.id)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: step.isDone ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(step.isDone ? .green : accent)
+                                Text(step.title)
+                                    .font(.caption)
+                                    .strikethrough(step.isDone)
+                                    .foregroundStyle(step.isDone ? .secondary : .primary)
+                                Spacer()
+                                Text("\(step.estimatedMinutes)p")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(10)
+                .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+
+            // Primary action bar
             HStack(spacing: 8) {
                 Button {
                     viewModel.toggleTask(task)
@@ -317,37 +445,108 @@ struct HomeDashboardView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button {
-                    viewModel.snoozeTask(task, minutes: task.snoozeMinutes)
+                // Smart Snooze Menu
+                Menu {
+                    ForEach(SmartSnoozeOption.allCases) { opt in
+                        Button {
+                            viewModel.smartSnooze(task, option: opt)
+                        } label: {
+                            Label(opt.rawValue, systemImage: opt.iconName)
+                        }
+                    }
                 } label: {
-                    Label("+\(task.snoozeMinutes)p", systemImage: "zzz")
+                    Label("Hoãn", systemImage: "zzz")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 11)
                         .padding(.vertical, 8)
                         .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .foregroundStyle(.orange)
                 }
-                .buttonStyle(.plain)
 
                 Button {
                     viewModel.toggleLiveActivity(for: task)
                 } label: {
                     Label(isLiveActive ? "Đang bật đảo" : "Đảo trực tiếp", systemImage: isLiveActive ? "dot.radiowaves.left.and.right" : "platter.filled.top.iphone")
                         .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 11)
+                        .padding(.horizontal, 10)
                         .padding(.vertical, 8)
-                        .background(isLiveActive ? Color.indigo : Color.indigo.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .foregroundStyle(isLiveActive ? .white : .indigo)
+                        .background(isLiveActive ? accent : accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .foregroundStyle(isLiveActive ? .white : accent)
                 }
                 .buttonStyle(.plain)
             }
+
+            // Anti-procrastination + Accountability row
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Button {
+                        viewModel.magicBreakdown(for: task)
+                    } label: {
+                        Label("Chia nhỏ (5–10p)", systemImage: "wand.and.stars")
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.purple.opacity(0.14), in: Capsule())
+                            .foregroundStyle(.purple)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        viewModel.startTwoMinuteMicroStart(for: task)
+                    } label: {
+                        Label("Làm thử 2 phút", systemImage: "bolt.circle.fill")
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.mint.opacity(0.22), in: Capsule())
+                            .foregroundStyle(.teal)
+                    }
+                    .buttonStyle(.plain)
+
+                    ShareLink(item: viewModel.accountabilityPingMessage(for: task)) {
+                        Label("Nhắc người đồng hành", systemImage: "paperplane.fill")
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.blue.opacity(0.14), in: Capsule())
+                            .foregroundStyle(.blue)
+                    }
+                }
+            }
         }
         .padding(16)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(task.isOverdue ? Color.red.opacity(0.4) : Color.clear, lineWidth: 1.5)
-        )
+        .themedCard(theme, borderColor: task.isOverdue ? Color.red.opacity(0.45) : .clear, borderWidth: task.isOverdue ? 1.5 : 0)
+    }
+
+    // MARK: - Milestone Countdown Preview Card
+
+    private func milestonePreviewCard(_ milestone: ReminderTask) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Cột mốc sắp tới", systemImage: "flag.checkered")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(accent)
+                Spacer()
+                Text("Còn \(max(0, milestone.daysUntilDue)) ngày")
+                    .font(.caption.weight(.heavy).monospacedDigit())
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(accent.opacity(0.14), in: Capsule())
+                    .foregroundStyle(accent)
+            }
+            Text(milestone.title)
+                .font(.subheadline.weight(.bold))
+            ProgressView(value: milestone.substepProgress)
+                .tint(accent)
+            Text("Tiến độ: \(Int(milestone.substepProgress * 100))% (\(milestone.substeps.filter(\.isDone).count)/\(max(1, milestone.substeps.count)) bước nhỏ)")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .themedCard(theme)
+        .onTapGesture {
+            viewModel.editingTask = milestone
+        }
     }
 
     // MARK: - Today's Tasks Section
@@ -357,11 +556,11 @@ struct HomeDashboardView: View {
             HStack {
                 Text("Nhắc việc hôm nay (\(viewModel.todayTasks.count))")
                     .font(.headline)
+                    .foregroundStyle(theme.usesLightHeaderText ? .white : .primary)
                 Spacer()
-                Button("Xem tất cả") {
-                    viewModel.selectedTab = 1
-                }
-                .font(.subheadline.weight(.medium))
+                Button("Xem tất cả") { viewModel.selectedTab = 1 }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.usesLightHeaderText ? .white.opacity(0.92) : accent)
             }
 
             if viewModel.todayTasks.isEmpty {
@@ -370,7 +569,7 @@ struct HomeDashboardView: View {
                         .font(.title2)
                         .foregroundStyle(.green)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Tuyệt vời! Hôm nay không còn việc gấp")
+                        Text(viewModel.isTiredMode ? "Không có việc nhẹ nào hôm nay — hãy nghỉ ngơi!" : "Tuyệt vời! Hôm nay không còn việc gấp")
                             .font(.subheadline.weight(.semibold))
                         Text("Bạn có thể viết ghi chú nhanh ở trên hoặc tạo lịch hẹn mới.")
                             .font(.caption)
@@ -379,7 +578,7 @@ struct HomeDashboardView: View {
                     Spacer()
                 }
                 .padding(14)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .themedCard(theme)
             } else {
                 VStack(spacing: 8) {
                     ForEach(viewModel.todayTasks.prefix(4)) { task in
@@ -397,11 +596,11 @@ struct HomeDashboardView: View {
             HStack {
                 Label("Đang ghim màn hình chính (\(viewModel.pinnedNotes.count))", systemImage: "pin.fill")
                     .font(.headline)
+                    .foregroundStyle(theme.usesLightHeaderText ? .white : .primary)
                 Spacer()
-                Button("Quản lý") {
-                    viewModel.selectedTab = 2
-                }
-                .font(.subheadline.weight(.medium))
+                Button("Quản lý") { viewModel.selectedTab = 2 }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.usesLightHeaderText ? .white.opacity(0.92) : accent)
             }
 
             if viewModel.pinnedNotes.isEmpty {
@@ -410,7 +609,7 @@ struct HomeDashboardView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .themedCard(theme)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
@@ -441,7 +640,7 @@ struct HomeDashboardView: View {
                                 }
                                 .padding(12)
                                 .frame(width: 175, height: 132, alignment: .topLeading)
-                                .background(note.color.backgroundColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .background(note.color.backgroundColor.opacity(theme.cardOpacity), in: RoundedRectangle(cornerRadius: theme.cardCornerRadius, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }

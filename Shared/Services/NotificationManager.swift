@@ -158,12 +158,42 @@ final class NotificationManager: NSObject, ObservableObject {
 
     func rescheduleAll(tasks: [ReminderTask]) {
         for task in tasks {
-            if task.isCompleted {
+            if task.isCompleted || task.isSomeday {
                 cancelNotifications(for: task.id)
             } else {
                 scheduleNotifications(for: task)
             }
         }
+        scheduleSundaySomedayReview(enabled: AppGroupStore.shared.loadPreferences().sundaySomedayReviewEnabled)
+    }
+
+    func scheduleSundaySomedayReview(enabled: Bool) {
+        let id = "nhacviec_sunday_someday_review"
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        guard enabled else { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = "💡 Hộp Chờ & Ủ ý tưởng cuối tuần"
+        content.body = "Tuần tới bạn có muốn lôi việc nào trong hộp ủ ý tưởng ra làm không?"
+        content.sound = UNNotificationSound(named: UNNotificationSoundName(rawValue: AlarmSoundOption.gentleChime.rawValue))
+
+        var comps = DateComponents()
+        comps.weekday = 1 // Chủ Nhật
+        comps.hour = 9
+        comps.minute = 0
+        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
+    func sendImmediateContextNotification(title: String, body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = UNNotificationSound(named: UNNotificationSoundName(rawValue: AlarmSoundOption.gentleChime.rawValue))
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        let id = "nhacviec_context_\(UUID().uuidString)"
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 
     // MARK: - Sound Preview

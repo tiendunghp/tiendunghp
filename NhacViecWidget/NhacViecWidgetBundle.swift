@@ -4,8 +4,11 @@ import SwiftUI
 @main
 struct NhacViecWidgetBundle: WidgetBundle {
     var body: some Widget {
-        StickyNoteWidget()
         TaskReminderWidget()
+        StickyNoteWidget()
+        SmartNextTaskWidget()
+        MilestoneCountdownWidget()
+        SharedListWidget()
         DeadlineCountdownWidget()
         #if canImport(ActivityKit)
         DeadlineLiveActivity()

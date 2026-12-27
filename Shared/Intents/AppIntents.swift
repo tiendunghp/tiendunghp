@@ -35,6 +35,33 @@ struct ToggleTaskCompletionIntent: AppIntent {
 }
 
 @available(iOS 17.0, *)
+struct ToggleSharedListItemIntent: AppIntent {
+    static var title: LocalizedStringResource = "Đánh dấu mục trong danh sách chia sẻ"
+    static var description = IntentDescription("Đánh dấu hoàn thành món đồ trong danh sách dùng chung ngay trên màn hình chính.")
+
+    @Parameter(title: "Mã danh sách")
+    var listID: String
+
+    @Parameter(title: "Mã mục")
+    var itemID: String
+
+    init() {}
+
+    init(listID: String, itemID: String) {
+        self.listID = listID
+        self.itemID = itemID
+    }
+
+    func perform() async throws -> some IntentResult {
+        guard let lUUID = UUID(uuidString: listID), let iUUID = UUID(uuidString: itemID) else {
+            return .result()
+        }
+        AppGroupStore.shared.toggleSharedListItem(listID: lUUID, itemID: iUUID)
+        return .result()
+    }
+}
+
+@available(iOS 17.0, *)
 struct SnoozeTaskIntent: AppIntent {
     static var title: LocalizedStringResource = "Báo lại nhắc việc"
     static var description = IntentDescription("Dời hạn nhắc việc thêm một khoảng thời gian từ tiện ích màn hình chính.")
@@ -117,5 +144,20 @@ struct QuickAddNoteIntent: AppIntent {
         AppGroupStore.shared.selectedWidgetNoteIndex = 0
 
         return .result(dialog: "Đã lưu và ghim ghi chú lên màn hình chính.")
+    }
+}
+
+/// Assignable to iPhone Action Button to open Voice Quick Capture immediately (iOS 17+).
+@available(iOS 17.0, *)
+struct VoiceQuickTaskIntent: AppIntent {
+    static var title: LocalizedStringResource = "Ghi chú giọng nói trên Nhắc Việc"
+    static var description = IntentDescription("Mở nhanh ô ghi âm giọng nói tiếng Việt để tự động biến thành nhắc việc (hỗ trợ Nút Tác vụ iPhone).")
+    static var openAppWhenRun: Bool = true
+
+    init() {}
+
+    func perform() async throws -> some IntentResult {
+        AppGroupStore.shared.setPendingVoiceCapture(true)
+        return .result()
     }
 }

@@ -5,6 +5,8 @@ struct MainTabView: View {
     @ObservedObject private var liveActivityManager = LiveActivityManager.shared
     @State private var isIslandExpanded: Bool = false
 
+    private var accent: Color { viewModel.preferences.theme.preset.accentColor }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
@@ -36,13 +38,19 @@ struct MainTabView: View {
                         }
                         .tag(2)
 
+                    ProductivityHubView()
+                        .tabItem {
+                            Label("Năng suất", systemImage: "chart.bar.fill")
+                        }
+                        .tag(3)
+
                     SettingsView()
                         .tabItem {
                             Label("Cài đặt", systemImage: "gearshape.fill")
                         }
-                        .tag(3)
+                        .tag(4)
                 }
-                .tint(.indigo)
+                .tint(accent)
             }
 
             if let toast = viewModel.toastMessage {
@@ -66,10 +74,48 @@ struct MainTabView: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.toastMessage)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: liveActivityManager.activeTaskID)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: isIslandExpanded)
+        .alert(
+            "Chỉ làm thử đúng 2 phút thôi!",
+            isPresented: Binding(
+                get: { viewModel.microStartSuggestionTask != nil },
+                set: { if !$0 { viewModel.microStartSuggestionTask = nil } }
+            ),
+            presenting: viewModel.microStartSuggestionTask
+        ) { task in
+            Button("Bắt đầu 2 phút (120s)") {
+                viewModel.startTwoMinuteMicroStart(for: task)
+            }
+            Button("Chia nhỏ việc này") {
+                viewModel.magicBreakdown(for: task)
+                viewModel.microStartSuggestionTask = nil
+            }
+            Button("Để sau", role: .cancel) {
+                viewModel.microStartSuggestionTask = nil
+            }
+        } message: { task in
+            Text("Bạn đã hoãn \"\(task.title)\" hơn 2 lần rồi. Đừng lo — chỉ làm đúng 2 phút thôi, không thích thì nghỉ ngay!")
+        }
         .sheet(isPresented: $viewModel.isShowingQuickNoteSheet) {
             QuickNoteModalView()
                 .environmentObject(viewModel)
                 .environment(\.locale, Locale(identifier: "vi_VN"))
+        }
+        .sheet(isPresented: $viewModel.isShowingQuickCaptureSheet) {
+            QuickCaptureToolsSheet(selectedMode: viewModel.quickCaptureInitialMode)
+                .environmentObject(viewModel)
+                .environment(\.locale, Locale(identifier: "vi_VN"))
+        }
+        .sheet(isPresented: $viewModel.isShowingThemeStudio) {
+            NavigationStack {
+                ThemeStudioView()
+                    .environmentObject(viewModel)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Xong") { viewModel.isShowingThemeStudio = false }
+                        }
+                    }
+            }
+            .environment(\.locale, Locale(identifier: "vi_VN"))
         }
         .sheet(isPresented: $viewModel.isCreatingNewTask) {
             TaskEditorSheet(task: nil) { newTask in
@@ -98,21 +144,23 @@ struct MainTabView: View {
         }
     }
 
-    /// Always-working Vietnamese "Đảo trực tiếp" countdown pill (mirrors & backs up native iOS Dynamic Island / Lock Screen Live Activity).
     private func floatingLiveIslandBar(task: ReminderTask) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let isTwoMin = liveActivityManager.isTwoMinuteMode
+        let targetDate = liveActivityManager.activeCountdownTargetDate ?? task.dueDate
+
+        return VStack(alignment: .leading, spacing: 10) {
             Button {
                 isIslandExpanded.toggle()
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: task.isOverdue ? "exclamationmark.triangle.fill" : "alarm.fill")
-                        .foregroundStyle(task.isOverdue ? .red : .orange)
+                    Image(systemName: isTwoMin ? "bolt.circle.fill" : (task.isOverdue ? "exclamationmark.triangle.fill" : "alarm.fill"))
+                        .foregroundStyle(isTwoMin ? .mint : (task.isOverdue ? .red : .orange))
                         .font(.subheadline)
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Đảo trực tiếp")
+                        Text(isTwoMin ? "Làm thử 2 phút (120s)" : "Đảo trực tiếp")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(isTwoMin ? .mint : .orange)
                         Text(task.title)
                             .font(.caption.weight(.bold))
                             .foregroundStyle(.white)
@@ -122,9 +170,10 @@ struct MainTabView: View {
                     Spacer(minLength: 6)
 
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text(CountdownBadge.format(delta: task.dueDate.timeIntervalSince(context.date)))
+                        let delta = targetDate.timeIntervalSince(context.date)
+                        Text(isTwoMin && delta <= 0 ? "Hoàn tất 2p!" : CountdownBadge.format(delta: delta))
                             .font(.caption.weight(.heavy).monospacedDigit())
-                            .foregroundStyle(task.isOverdue ? .red : .orange)
+                            .foregroundStyle(isTwoMin ? .mint : (task.isOverdue ? .red : .orange))
                     }
 
                     Image(systemName: isIslandExpanded ? "chevron.up" : "chevron.down")

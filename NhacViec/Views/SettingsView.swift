@@ -10,6 +10,44 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Giao diện & Chủ đề") {
+                    NavigationLink {
+                        ThemeStudioView()
+                            .environmentObject(viewModel)
+                    } label: {
+                        HStack {
+                            Label("Chủ đề & Ảnh nền của máy", systemImage: "paintpalette.fill")
+                            Spacer()
+                            Text(viewModel.preferences.theme.useCustomPhotoBackground ? "Ảnh của máy" : "\(viewModel.preferences.theme.preset.iconEmoji) \(viewModel.preferences.theme.preset.title)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Section("Phản hồi rung, âm thanh & Chống trì hoãn") {
+                    Toggle("Rung sắc nét khi đánh dấu hoàn thành", isOn: Binding(
+                        get: { viewModel.preferences.enableHaptics },
+                        set: { v in viewModel.updatePreferences { $0.enableHaptics = v } }
+                    ))
+                    .tint(viewModel.preferences.theme.preset.accentColor)
+
+                    Toggle("Âm thanh nhẹ khi hoàn thành việc", isOn: Binding(
+                        get: { viewModel.preferences.enableCompletionSound },
+                        set: { v in viewModel.updatePreferences { $0.enableCompletionSound = v } }
+                    ))
+                    .tint(viewModel.preferences.theme.preset.accentColor)
+
+                    Toggle("Nhắc nhẹ Hộp Ủ ý tưởng mỗi sáng Chủ Nhật", isOn: Binding(
+                        get: { viewModel.preferences.sundaySomedayReviewEnabled },
+                        set: { v in
+                            viewModel.updatePreferences { $0.sundaySomedayReviewEnabled = v }
+                            NotificationManager.shared.scheduleSundaySomedayReview(enabled: v)
+                        }
+                    ))
+                    .tint(viewModel.preferences.theme.preset.accentColor)
+                }
+
                 Section("Quyền thông báo & Đảo trực tiếp") {
                     HStack {
                         Label("Thông báo & Chuông báo", systemImage: "bell.badge.fill")
@@ -21,9 +59,7 @@ struct SettingsView: View {
 
                     if notificationManager.authorizationStatus != .authorized {
                         Button("Cấp quyền thông báo & chuông báo") {
-                            Task {
-                                _ = await notificationManager.requestAuthorization()
-                            }
+                            Task { _ = await notificationManager.requestAuthorization() }
                         }
                     }
 
@@ -81,15 +117,14 @@ struct SettingsView: View {
                         get: { viewModel.preferences.autoStartLiveActivity },
                         set: { value in viewModel.updatePreferences { $0.autoStartLiveActivity = value } }
                     ))
-                    .tint(.indigo)
+                    .tint(viewModel.preferences.theme.preset.accentColor)
                 }
 
-                Section("Cách đưa Ghi chú & Nhắc việc ra màn hình chính") {
+                Section("Nút Tác vụ & Tiện ích màn hình chính") {
                     VStack(alignment: .leading, spacing: 8) {
-                        guideStep(number: "1", text: "Nhấn giữ vào vùng trống trên màn hình chính điện thoại đến khi các biểu tượng rung lắc.")
-                        guideStep(number: "2", text: "Chạm nút dấu cộng (+) ở góc trên bên trái và tìm \"Nhắc Việc\".")
-                        guideStep(number: "3", text: "Chọn tiện ích \"Ghi chú dính màu\" (lật nhiều ghi chú và chạm 1 lần để viết ngay), \"Nhắc việc tương tác\" (đánh dấu xong trực tiếp) hoặc \"Đếm ngược hạn chót\".")
-                        guideStep(number: "4", text: "Trên màn hình khóa, bạn cũng có thể thêm tiện ích đếm ngược hạn chót ngay dưới đồng hồ.")
+                        guideStep(number: "1", text: "Nhấn giữ màn hình chính → chạm (+) → tìm \"Nhắc Việc\" để thêm tiện ích: Nhắc việc (Nhỏ/Vừa/Lớn), Ghi chú dính màu, Đoán việc tiếp theo, Đếm ngược cột mốc hoặc Chế độ chờ ngang (StandBy).")
+                        guideStep(number: "2", text: "Gán Nút Tác vụ (Action Button): vào Cài đặt iPhone → Nút Tác vụ → Phím tắt → chọn \"Ghi chú giọng nói trên Nhắc Việc\".")
+                        guideStep(number: "3", text: "Gắn Chế độ Tập trung: vào Cài đặt iPhone → Tập trung → Chọn Làm việc hoặc Cá nhân → Bộ lọc Tập trung → chọn \"Nhắc Việc\".")
                     }
                     .padding(.vertical, 4)
                 }
@@ -104,7 +139,7 @@ struct SettingsView: View {
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.white)
                 .frame(width: 20, height: 20)
-                .background(Color.indigo, in: Circle())
+                .background(viewModel.preferences.theme.preset.accentColor, in: Circle())
             Text(text)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)

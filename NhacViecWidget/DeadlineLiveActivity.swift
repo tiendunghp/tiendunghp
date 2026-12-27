@@ -13,11 +13,11 @@ struct DeadlineLiveActivity: Widget {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Image(systemName: context.state.isUrgent ? "flame.fill" : "alarm.fill")
-                            .foregroundStyle(context.state.isUrgent ? .orange : .indigo)
-                        Text(context.attributes.categoryLabel.uppercased())
+                        Image(systemName: context.state.isTwoMinuteMode ? "bolt.circle.fill" : (context.state.isUrgent ? "flame.fill" : "alarm.fill"))
+                            .foregroundStyle(context.state.isTwoMinuteMode ? .mint : (context.state.isUrgent ? .orange : .indigo))
+                        Text(context.state.isTwoMinuteMode ? "LÀM THỬ 2 PHÚT" : context.attributes.categoryLabel.uppercased())
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(context.state.isTwoMinuteMode ? .mint : .secondary)
                     }
 
                     Text(context.state.taskTitle)

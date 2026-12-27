@@ -46,6 +46,113 @@ enum TaskPriority: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum EnergyLevel: String, Codable, CaseIterable, Identifiable {
+    case quick
+    case medium
+    case deep
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .quick: return "Nhanh (<5p)"
+        case .medium: return "Trung bình"
+        case .deep: return "Tập trung sâu"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .quick: return "Nhanh"
+        case .medium: return "Vừa"
+        case .deep: return "Tập trung sâu"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .quick: return "bolt.fill"
+        case .medium: return "battery.75percent"
+        case .deep: return "brain.head.profile"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .quick: return .green
+        case .medium: return .blue
+        case .deep: return .purple
+        }
+    }
+}
+
+enum ContextCategory: String, Codable, CaseIterable, Identifiable {
+    case work
+    case personal
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .work: return "Công việc"
+        case .personal: return "Cá nhân"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .work: return "briefcase.fill"
+        case .personal: return "house.fill"
+        }
+    }
+}
+
+enum ContextTrigger: String, Codable, CaseIterable, Identifiable {
+    case none
+    case airpodsConnected
+    case arrivingHome
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .none: return "Nhắc theo giờ"
+        case .airpodsConnected: return "Khi đeo tai nghe AirPods"
+        case .arrivingHome: return "Khi về đến nhà"
+        }
+    }
+
+    var shortLabel: String? {
+        switch self {
+        case .none: return nil
+        case .airpodsConnected: return "Đeo tai nghe"
+        case .arrivingHome: return "Về đến nhà"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .none: return "clock.fill"
+        case .airpodsConnected: return "airpodspro"
+        case .arrivingHome: return "location.fill"
+        }
+    }
+}
+
+struct TaskSubstep: Identifiable, Codable, Equatable {
+    var id: UUID
+    var title: String
+    var estimatedMinutes: Int
+    var isDone: Bool
+
+    init(id: UUID = UUID(), title: String, estimatedMinutes: Int = 5, isDone: Bool = false) {
+        self.id = id
+        self.title = title
+        self.estimatedMinutes = estimatedMinutes
+        self.isDone = isDone
+    }
+}
+
 enum RepeatRule: String, Codable, CaseIterable, Identifiable {
     case none
     case daily
@@ -166,6 +273,16 @@ struct ReminderTask: Identifiable, Codable, Equatable {
     var isTimeSensitive: Bool
     var snoozeMinutes: Int
     var tags: [String]
+    var energyLevel: EnergyLevel
+    var estimatedMinutes: Int
+    var contextCategory: ContextCategory
+    var contextTrigger: ContextTrigger
+    var substeps: [TaskSubstep]
+    var snoozeCount: Int
+    var isSomeday: Bool
+    var isMilestone: Bool
+    var attachedURL: String?
+    var accountabilityBuddyName: String?
     var createdAt: Date
     var updatedAt: Date
 
@@ -183,6 +300,16 @@ struct ReminderTask: Identifiable, Codable, Equatable {
         isTimeSensitive: Bool = false,
         snoozeMinutes: Int = 10,
         tags: [String] = [],
+        energyLevel: EnergyLevel = .medium,
+        estimatedMinutes: Int = 15,
+        contextCategory: ContextCategory = .work,
+        contextTrigger: ContextTrigger = .none,
+        substeps: [TaskSubstep] = [],
+        snoozeCount: Int = 0,
+        isSomeday: Bool = false,
+        isMilestone: Bool = false,
+        attachedURL: String? = nil,
+        accountabilityBuddyName: String? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
     ) {
@@ -199,16 +326,69 @@ struct ReminderTask: Identifiable, Codable, Equatable {
         self.isTimeSensitive = isTimeSensitive
         self.snoozeMinutes = snoozeMinutes
         self.tags = tags
+        self.energyLevel = energyLevel
+        self.estimatedMinutes = estimatedMinutes
+        self.contextCategory = contextCategory
+        self.contextTrigger = contextTrigger
+        self.substeps = substeps
+        self.snoozeCount = snoozeCount
+        self.isSomeday = isSomeday
+        self.isMilestone = isMilestone
+        self.attachedURL = attachedURL
+        self.accountabilityBuddyName = accountabilityBuddyName
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
 
+    // Backwards-compatible decoding for existing tasks.json files
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        dueDate = try c.decode(Date.self, forKey: .dueDate)
+        isCompleted = try c.decodeIfPresent(Bool.self, forKey: .isCompleted) ?? false
+        completedAt = try c.decodeIfPresent(Date.self, forKey: .completedAt)
+        priority = try c.decodeIfPresent(TaskPriority.self, forKey: .priority) ?? .medium
+        repeatRule = try c.decodeIfPresent(RepeatRule.self, forKey: .repeatRule) ?? .none
+        advanceAlerts = try c.decodeIfPresent([AdvanceReminder].self, forKey: .advanceAlerts) ?? [.fifteenMinutes]
+        alarmSound = try c.decodeIfPresent(AlarmSoundOption.self, forKey: .alarmSound) ?? .gentleChime
+        isTimeSensitive = try c.decodeIfPresent(Bool.self, forKey: .isTimeSensitive) ?? false
+        snoozeMinutes = try c.decodeIfPresent(Int.self, forKey: .snoozeMinutes) ?? 10
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        energyLevel = try c.decodeIfPresent(EnergyLevel.self, forKey: .energyLevel) ?? .medium
+        estimatedMinutes = try c.decodeIfPresent(Int.self, forKey: .estimatedMinutes) ?? 15
+        contextCategory = try c.decodeIfPresent(ContextCategory.self, forKey: .contextCategory) ?? .work
+        contextTrigger = try c.decodeIfPresent(ContextTrigger.self, forKey: .contextTrigger) ?? .none
+        substeps = try c.decodeIfPresent([TaskSubstep].self, forKey: .substeps) ?? []
+        snoozeCount = try c.decodeIfPresent(Int.self, forKey: .snoozeCount) ?? 0
+        isSomeday = try c.decodeIfPresent(Bool.self, forKey: .isSomeday) ?? false
+        isMilestone = try c.decodeIfPresent(Bool.self, forKey: .isMilestone) ?? false
+        attachedURL = try c.decodeIfPresent(String.self, forKey: .attachedURL)
+        accountabilityBuddyName = try c.decodeIfPresent(String.self, forKey: .accountabilityBuddyName)
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+    }
+
     var isOverdue: Bool {
-        !isCompleted && dueDate < Date()
+        !isCompleted && !isSomeday && dueDate < Date()
     }
 
     var isDueToday: Bool {
         Calendar.current.isDateInToday(dueDate)
+    }
+
+    var substepProgress: Double {
+        guard !substeps.isEmpty else { return isCompleted ? 1.0 : 0.0 }
+        let done = substeps.filter(\.isDone).count
+        return Double(done) / Double(substeps.count)
+    }
+
+    var daysUntilDue: Int {
+        let cal = Calendar.current
+        let startNow = cal.startOfDay(for: Date())
+        let startDue = cal.startOfDay(for: dueDate)
+        return cal.dateComponents([.day], from: startNow, to: startDue).day ?? 0
     }
 
     func formattedCountdown(from reference: Date = Date()) -> String {

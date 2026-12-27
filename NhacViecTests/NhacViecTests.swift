@@ -53,7 +53,7 @@ final class NhacViecTests: XCTestCase {
         XCTAssertEqual(store.loadTasks().count, 2)
     }
 
-    func testSnoozeTaskExtendsDueDate() {
+    func testSnoozeTaskExtendsDueDateAndIncrementsCounter() {
         let pastDue = Date().addingTimeInterval(-600)
         let task = ReminderTask(title: "Nộp báo cáo", dueDate: pastDue)
         store.saveTasks([task], reloadWidgets: false)
@@ -61,6 +61,7 @@ final class NhacViecTests: XCTestCase {
         let updated = store.snoozeTask(id: task.id, minutes: 15)
         XCTAssertNotNil(updated)
         XCTAssertGreaterThan(updated!.dueDate, Date().addingTimeInterval(14 * 60))
+        XCTAssertEqual(updated!.snoozeCount, 1)
     }
 
     func testCyclePinnedNotesWrapsAround() {
@@ -89,8 +90,10 @@ final class NhacViecTests: XCTestCase {
 
         XCTAssertEqual(DeepLink(url: DeepLink.quickNote.url), .quickNote)
         XCTAssertEqual(DeepLink(url: DeepLink.quickTask.url), .quickTask)
+        XCTAssertEqual(DeepLink(url: DeepLink.voiceCapture.url), .voiceCapture)
         XCTAssertEqual(DeepLink(url: DeepLink.note(noteID).url), .note(noteID))
         XCTAssertEqual(DeepLink(url: DeepLink.task(taskID).url), .task(taskID))
+        XCTAssertEqual(DeepLink(url: DeepLink.microStart(taskID).url), .microStart(taskID))
     }
 
     func testCountdownFormatting() {
@@ -100,5 +103,59 @@ final class NhacViecTests: XCTestCase {
 
         let overdueTask = ReminderTask(title: "Past", dueDate: now.addingTimeInterval(-12 * 60 - 5))
         XCTAssertTrue(overdueTask.formattedCountdown(from: now).hasPrefix("Quá hạn 12p"))
+    }
+
+    func testVietnameseNLPParserDetectsTimeRecurrenceAndTriggers() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 7 * 3600)!
+        let ref = cal.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 10, minute: 0))!
+
+        let callMom = VietnameseNLPParser.parse("Gọi cho mẹ 8h tối mai", referenceDate: ref, calendar: cal)
+        XCTAssertEqual(cal.component(.day, from: callMom.dueDate), 28)
+        XCTAssertEqual(cal.component(.hour, from: callMom.dueDate), 20)
+        XCTAssertEqual(callMom.energyLevel, .quick)
+
+        let elecBill = VietnameseNLPParser.parse("Đóng tiền điện mùng 5 hàng tháng", referenceDate: ref, calendar: cal)
+        XCTAssertEqual(elecBill.repeatRule, .monthly)
+        XCTAssertEqual(cal.component(.day, from: elecBill.dueDate), 5)
+
+        let airpodsTask = VietnameseNLPParser.parse("Nghe podcast tiếng Anh khi đeo tai nghe", referenceDate: ref, calendar: cal)
+        XCTAssertEqual(airpodsTask.contextTrigger, .airpodsConnected)
+
+        let homeTask = VietnameseNLPParser.parse("Tưới cây khi về đến nhà", referenceDate: ref, calendar: cal)
+        XCTAssertEqual(homeTask.contextTrigger, .arrivingHome)
+    }
+
+    func testSmartTaskBreakdownGeneratesMicroSteps() {
+        let slideTask = ReminderTask(title: "Làm slide thuyết trình quý 1", dueDate: Date().addingTimeInterval(7200))
+        let steps = SmartTaskBreakdownEngine.generateSteps(for: slideTask)
+        XCTAssertGreaterThanOrEqual(steps.count, 4)
+        XCTAssertTrue(steps.allSatisfy { $0.estimatedMinutes <= 15 })
+    }
+
+    func testThemesAndSharedListsPersistence() {
+        XCTAssertEqual(AppThemePreset.allCases.count, 9)
+        let list = SharedList(
+            title: "Đi siêu thị",
+            items: [
+                SharedListItem(title: "Trứng", isChecked: false),
+                SharedListItem(title: "Sữa", isChecked: false)
+            ]
+        )
+        store.saveSharedLists([list], reloadWidgets: false)
+        store.toggleSharedListItem(listID: list.id, itemID: list.items[0].id)
+        let loaded = store.loadSharedLists().first
+        XCTAssertEqual(loaded?.completedCount, 1)
+        XCTAssertEqual(loaded?.progress, 0.5)
+    }
+
+    func testReceiptOCRParsingExtractsAmountAndDate() {
+        let res = ReceiptOCRService.parseRecognizedLines([
+            "TỔNG CÔNG TY ĐIỆN LỰC EVN",
+            "Tổng số tiền thanh toán: 685.000 đ",
+            "Hạn thanh toán: 05/01/2027"
+        ])
+        XCTAssertTrue(res.suggestedTitle.contains("685.000"))
+        XCTAssertNotNil(res.detectedDueDate)
     }
 }

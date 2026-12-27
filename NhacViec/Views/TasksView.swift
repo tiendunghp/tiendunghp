@@ -3,76 +3,128 @@ import SwiftUI
 struct TasksView: View {
     @EnvironmentObject private var viewModel: AppViewModel
 
+    private var theme: ThemeConfiguration { viewModel.preferences.theme }
+    private var accent: Color { theme.preset.accentColor }
+
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(TaskFilter.allCases) { filter in
-                            let selected = viewModel.taskFilter == filter
-                            Button {
-                                withAnimation(.snappy(duration: 0.2)) {
-                                    viewModel.taskFilter = filter
+            ZStack {
+                ThemedBackgroundView(config: theme, customImage: viewModel.customBackgroundImage)
+
+                VStack(spacing: 0) {
+                    // Task Filter Pills
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(TaskFilter.allCases) { filter in
+                                let selected = viewModel.taskFilter == filter
+                                Button {
+                                    withAnimation(.snappy(duration: 0.2)) {
+                                        viewModel.taskFilter = filter
+                                    }
+                                } label: {
+                                    Text(filter.rawValue)
+                                        .font(.subheadline.weight(.semibold))
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 7)
+                                        .background(selected ? accent : Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity), in: Capsule())
+                                        .foregroundStyle(selected ? .white : .primary)
                                 }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
+                        .padding(.bottom, 6)
+                    }
+
+                    // Energy Level Filter Strip
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            Button {
+                                viewModel.selectedEnergyFilter = nil
+                                viewModel.isTiredMode = false
                             } label: {
-                                Text(filter.rawValue)
-                                    .font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 7)
-                                    .background(selected ? Color.indigo : Color(.secondarySystemGroupedBackground), in: Capsule())
-                                    .foregroundStyle(selected ? .white : .primary)
+                                Text("Mọi năng lượng")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(viewModel.selectedEnergyFilter == nil && !viewModel.isTiredMode ? accent.opacity(0.2) : Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity), in: Capsule())
+                                    .foregroundStyle(viewModel.selectedEnergyFilter == nil && !viewModel.isTiredMode ? accent : .secondary)
                             }
                             .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                }
 
-                if viewModel.filteredTasks.isEmpty {
-                    ContentUnavailableView(
-                        "Không có nhắc việc",
-                        systemImage: "bell.slash",
-                        description: Text("Chạm \"+ Tạo nhắc việc\" để thêm công việc mới kèm chuông báo và lịch lặp.")
-                    )
-                    .frame(maxHeight: .infinity)
-                } else {
-                    List {
-                        ForEach(viewModel.filteredTasks) { task in
-                            TaskRowCard(task: task)
-                                .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
-                                .listRowSeparator(.hidden)
-                                .listRowBackground(Color.clear)
-                                .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                    Button {
-                                        viewModel.toggleTask(task)
-                                    } label: {
-                                        Label(task.isCompleted ? "Mở lại" : "Xong", systemImage: "checkmark.circle.fill")
-                                    }
-                                    .tint(.green)
+                            ForEach(EnergyLevel.allCases) { level in
+                                let active = viewModel.selectedEnergyFilter == level
+                                Button {
+                                    viewModel.isTiredMode = false
+                                    viewModel.selectedEnergyFilter = active ? nil : level
+                                } label: {
+                                    Label(level.title, systemImage: level.iconName)
+                                        .font(.caption.weight(.semibold))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(active ? level.color : Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity), in: Capsule())
+                                        .foregroundStyle(active ? .white : level.color)
                                 }
-                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                    Button(role: .destructive) {
-                                        viewModel.deleteTask(task)
-                                    } label: {
-                                        Label("Xóa", systemImage: "trash")
-                                    }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 8)
+                    }
 
-                                    if !task.isCompleted {
+                    if viewModel.filteredTasks.isEmpty {
+                        ContentUnavailableView(
+                            "Không có nhắc việc",
+                            systemImage: "bell.slash",
+                            description: Text("Chạm \"+ Tạo nhắc việc\" hoặc dùng Bắt việc siêu tốc để thêm công việc mới.")
+                        )
+                        .frame(maxHeight: .infinity)
+                    } else {
+                        List {
+                            ForEach(viewModel.filteredTasks) { task in
+                                TaskRowCard(task: task)
+                                    .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                                    .listRowSeparator(.hidden)
+                                    .listRowBackground(Color.clear)
+                                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                         Button {
-                                            viewModel.snoozeTask(task, minutes: 15)
+                                            viewModel.toggleTask(task)
                                         } label: {
-                                            Label("+15p", systemImage: "zzz")
+                                            Label(task.isCompleted ? "Mở lại" : "Xong", systemImage: "checkmark.circle.fill")
                                         }
-                                        .tint(.orange)
+                                        .tint(.green)
                                     }
-                                }
+                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                        Button(role: .destructive) {
+                                            viewModel.deleteTask(task)
+                                        } label: {
+                                            Label("Xóa", systemImage: "trash")
+                                        }
+
+                                        if !task.isCompleted && !task.isSomeday {
+                                            Button {
+                                                viewModel.moveToSomeday(task)
+                                            } label: {
+                                                Label("Ủ ý tưởng", systemImage: "tray.and.arrow.down")
+                                            }
+                                            .tint(.indigo)
+
+                                            Button {
+                                                viewModel.snoozeTask(task, minutes: 15)
+                                            } label: {
+                                                Label("+15p", systemImage: "zzz")
+                                            }
+                                            .tint(.orange)
+                                        }
+                                    }
+                            }
                         }
+                        .listStyle(.plain)
+                        .scrollContentBackground(.hidden)
                     }
-                    .listStyle(.plain)
                 }
             }
-            .background(Color(.systemGroupedBackground))
             .navigationTitle("Nhắc việc & Báo hạn")
             .searchable(text: $viewModel.searchQuery, prompt: "Tìm việc, nhãn phân loại...")
             .toolbar {
@@ -89,7 +141,7 @@ struct TasksView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(Color.indigo, in: Capsule())
+                        .background(accent, in: Capsule())
                     }
                 }
             }
@@ -101,68 +153,129 @@ struct TaskRowCard: View {
     @EnvironmentObject private var viewModel: AppViewModel
     let task: ReminderTask
 
+    private var theme: ThemeConfiguration { viewModel.preferences.theme }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Button {
-                viewModel.toggleTask(task)
-            } label: {
-                Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
-                    .font(.title2)
-                    .foregroundStyle(task.isCompleted ? .green : task.priority.color)
-                    .padding(.top, 2)
-            }
-            .buttonStyle(.plain)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .top) {
-                    Text(task.title)
-                        .font(.body.weight(.semibold))
-                        .strikethrough(task.isCompleted, color: .secondary)
-                        .foregroundStyle(task.isCompleted ? .secondary : .primary)
-                        .lineLimit(2)
-
-                    Spacer(minLength: 8)
-
-                    CountdownBadge(dueDate: task.dueDate, isCompleted: task.isCompleted, compact: true)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                Button {
+                    viewModel.toggleTask(task)
+                } label: {
+                    Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .foregroundStyle(task.isCompleted ? .green : task.priority.color)
+                        .padding(.top, 2)
                 }
+                .buttonStyle(.plain)
 
-                if !task.notes.isEmpty {
-                    Text(task.notes)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .top) {
+                        Text(task.title)
+                            .font(.body.weight(.semibold))
+                            .strikethrough(task.isCompleted, color: .secondary)
+                            .foregroundStyle(task.isCompleted ? .secondary : .primary)
+                            .lineLimit(2)
 
-                HStack(spacing: 8) {
-                    Label(task.dueDate.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar.badge.clock")
-                        .font(.caption2)
-                        .foregroundStyle(task.isOverdue ? .red : .secondary)
+                        Spacer(minLength: 8)
 
-                    if let repeatLabel = task.repeatRule.shortLabel {
-                        Label(repeatLabel, systemImage: "repeat")
-                            .font(.caption2)
-                            .foregroundStyle(.indigo)
+                        if task.isSomeday {
+                            Text("Ủ ý tưởng")
+                                .font(.caption2.weight(.bold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(Color.indigo.opacity(0.14), in: Capsule())
+                                .foregroundStyle(.indigo)
+                        } else {
+                            CountdownBadge(dueDate: task.dueDate, isCompleted: task.isCompleted, compact: true)
+                        }
                     }
 
-                    if task.isTimeSensitive {
-                        Label("Gấp", systemImage: "bell.and.waves.left.and.right.fill")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.orange)
-                    }
-
-                    if !task.advanceAlerts.isEmpty {
-                        Text(task.advanceAlerts.map(\.shortTitle).joined(separator: ", "))
-                            .font(.caption2)
+                    if !task.notes.isEmpty {
+                        Text(task.notes)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+
+                    HStack(spacing: 8) {
+                        Label(task.dueDate.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar.badge.clock")
+                            .font(.caption2)
+                            .foregroundStyle(task.isOverdue ? .red : .secondary)
+
+                        Label(task.energyLevel.shortTitle, systemImage: task.energyLevel.iconName)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(task.energyLevel.color)
+
+                        if let triggerLabel = task.contextTrigger.shortLabel {
+                            Label(triggerLabel, systemImage: task.contextTrigger.iconName)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.teal)
+                        }
+
+                        if let repeatLabel = task.repeatRule.shortLabel {
+                            Label(repeatLabel, systemImage: "repeat")
+                                .font(.caption2)
+                                .foregroundStyle(.indigo)
+                        }
+
+                        if !task.substeps.isEmpty {
+                            Text("\(task.substeps.filter(\.isDone).count)/\(task.substeps.count) bước")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.purple)
+                        }
                     }
                 }
+            }
+
+            if !task.isCompleted && !task.substeps.isEmpty {
+                ProgressView(value: task.substepProgress)
+                    .tint(theme.preset.accentColor)
             }
         }
-        .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(theme.compactDensity ? 11 : 14)
+        .themedCard(theme)
         .contentShape(Rectangle())
         .onTapGesture {
             viewModel.editingTask = task
+        }
+        .contextMenu {
+            if !task.isCompleted {
+                Button {
+                    viewModel.magicBreakdown(for: task)
+                } label: {
+                    Label("Chia nhỏ thành bước 5–10p", systemImage: "wand.and.stars")
+                }
+
+                Button {
+                    viewModel.startTwoMinuteMicroStart(for: task)
+                } label: {
+                    Label("Làm thử 2 phút (120 giây)", systemImage: "bolt.circle.fill")
+                }
+
+                Menu("Hoãn thông minh") {
+                    ForEach(SmartSnoozeOption.allCases) { opt in
+                        Button {
+                            viewModel.smartSnooze(task, option: opt)
+                        } label: {
+                            Label(opt.rawValue, systemImage: opt.iconName)
+                        }
+                    }
+                }
+
+                if task.isSomeday {
+                    Button {
+                        viewModel.activateFromSomeday(task)
+                    } label: {
+                        Label("Đưa ra làm tuần này", systemImage: "arrow.up.circle")
+                    }
+                } else {
+                    Button {
+                        viewModel.moveToSomeday(task)
+                    } label: {
+                        Label("Cất vào Hộp Chờ & Ủ ý tưởng", systemImage: "tray.and.arrow.down")
+                    }
+                }
+            }
         }
     }
 }
@@ -184,6 +297,15 @@ struct TaskEditorSheet: View {
     @State private var isTimeSensitive: Bool
     @State private var snoozeMinutes: Int
     @State private var tagInput: String
+    @State private var energyLevel: EnergyLevel
+    @State private var estimatedMinutes: Int
+    @State private var contextCategory: ContextCategory
+    @State private var contextTrigger: ContextTrigger
+    @State private var isSomeday: Bool
+    @State private var isMilestone: Bool
+    @State private var buddyName: String
+    @State private var attachedURL: String
+    @State private var substeps: [TaskSubstep]
 
     init(task: ReminderTask?, onSave: @escaping (ReminderTask) -> Void) {
         self.existingTask = task
@@ -199,6 +321,15 @@ struct TaskEditorSheet: View {
         _isTimeSensitive = State(initialValue: task?.isTimeSensitive ?? prefs.defaultTimeSensitive)
         _snoozeMinutes = State(initialValue: task?.snoozeMinutes ?? prefs.defaultSnoozeMinutes)
         _tagInput = State(initialValue: task?.tags.joined(separator: ", ") ?? "")
+        _energyLevel = State(initialValue: task?.energyLevel ?? .medium)
+        _estimatedMinutes = State(initialValue: task?.estimatedMinutes ?? 15)
+        _contextCategory = State(initialValue: task?.contextCategory ?? .work)
+        _contextTrigger = State(initialValue: task?.contextTrigger ?? .none)
+        _isSomeday = State(initialValue: task?.isSomeday ?? false)
+        _isMilestone = State(initialValue: task?.isMilestone ?? false)
+        _buddyName = State(initialValue: task?.accountabilityBuddyName ?? "")
+        _attachedURL = State(initialValue: task?.attachedURL ?? "")
+        _substeps = State(initialValue: task?.substeps ?? [])
     }
 
     var body: some View {
@@ -210,6 +341,65 @@ struct TaskEditorSheet: View {
                     TextField("Ghi chú chi tiết (tùy chọn)", text: $notes, axis: .vertical)
                         .lineLimit(2...5)
                     TextField("Nhãn phân loại (cách nhau bằng dấu phẩy)", text: $tagInput)
+                    TextField("Liên kết đính kèm (tùy chọn)", text: $attachedURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                }
+
+                Section("Mức năng lượng & Ngữ cảnh") {
+                    Picker("Mức năng lượng", selection: $energyLevel) {
+                        ForEach(EnergyLevel.allCases) { level in
+                            Label(level.title, systemImage: level.iconName).tag(level)
+                        }
+                    }
+
+                    Stepper("Thời lượng dự kiến: \(estimatedMinutes) phút", value: $estimatedMinutes, in: 5...180, step: 5)
+
+                    Picker("Nhóm chế độ Tập trung", selection: $contextCategory) {
+                        ForEach(ContextCategory.allCases) { cat in
+                            Label(cat.title, systemImage: cat.iconName).tag(cat)
+                        }
+                    }
+
+                    Picker("Điều kiện kích hoạt", selection: $contextTrigger) {
+                        ForEach(ContextTrigger.allCases) { trig in
+                            Label(trig.title, systemImage: trig.iconName).tag(trig)
+                        }
+                    }
+                }
+
+                Section("Chống trì hoãn & Chia nhỏ việc") {
+                    Button {
+                        let draft = ReminderTask(title: title.isEmpty ? "Công việc mới" : title, notes: notes, dueDate: dueDate)
+                        substeps = SmartTaskBreakdownEngine.generateSteps(for: draft)
+                        FeedbackService.shared.gentleTap()
+                    } label: {
+                        Label("Tự động chia nhỏ thành bước 5–10 phút", systemImage: "wand.and.stars")
+                    }
+
+                    ForEach($substeps) { $step in
+                        HStack {
+                            Button {
+                                step.isDone.toggle()
+                                FeedbackService.shared.substepToggled()
+                            } label: {
+                                Image(systemName: step.isDone ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(step.isDone ? .green : .indigo)
+                            }
+                            .buttonStyle(.plain)
+                            TextField("Bước nhỏ", text: $step.title)
+                                .font(.subheadline)
+                            Text("\(step.estimatedMinutes)p")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Toggle("Cất vào Hộp Chờ & Ủ ý tưởng (nhắc Chủ Nhật)", isOn: $isSomeday)
+                        .tint(.indigo)
+
+                    Toggle("Đánh dấu là Cột mốc lớn (đếm ngược trên màn hình chính)", isOn: $isMilestone)
+                        .tint(.purple)
                 }
 
                 Section("Thời gian & Lặp lại") {
@@ -233,18 +423,15 @@ struct TaskEditorSheet: View {
                         Toggle(alert.title, isOn: Binding(
                             get: { advanceAlerts.contains(alert) },
                             set: { isOn in
-                                if isOn {
-                                    advanceAlerts.insert(alert)
-                                } else {
-                                    advanceAlerts.remove(alert)
-                                }
+                                if isOn { advanceAlerts.insert(alert) }
+                                else { advanceAlerts.remove(alert) }
                             }
                         ))
                         .tint(.indigo)
                     }
                 }
 
-                Section {
+                Section("Chuông báo & Người đồng hành") {
                     NavigationLink {
                         AlarmSoundPickerView(selectedSound: $alarmSound)
                     } label: {
@@ -273,16 +460,27 @@ struct TaskEditorSheet: View {
                         Text("30 phút").tag(30)
                         Text("1 giờ").tag(60)
                     }
-                } header: {
-                    Text("Chuông báo & Nhắc gắt")
+
+                    TextField("Tên người đồng hành (tùy chọn)", text: $buddyName)
                 }
 
                 if let existingTask {
                     Section {
                         Button {
+                            viewModel.startTwoMinuteMicroStart(for: existingTask)
+                            dismiss()
+                        } label: {
+                            Label("Bắt đầu Làm thử 2 phút (120 giây)", systemImage: "bolt.circle.fill")
+                        }
+
+                        Button {
                             viewModel.toggleLiveActivity(for: existingTask)
                         } label: {
                             Label("Bật/tắt đếm ngược Đảo trực tiếp", systemImage: "platter.filled.top.iphone")
+                        }
+
+                        ShareLink(item: viewModel.accountabilityPingMessage(for: existingTask)) {
+                            Label("Gửi nhắc nhẹ cho người đồng hành", systemImage: "paperplane.fill")
                         }
 
                         Button(role: .destructive) {
@@ -321,6 +519,16 @@ struct TaskEditorSheet: View {
                             isTimeSensitive: isTimeSensitive,
                             snoozeMinutes: snoozeMinutes,
                             tags: parsedTags,
+                            energyLevel: energyLevel,
+                            estimatedMinutes: estimatedMinutes,
+                            contextCategory: contextCategory,
+                            contextTrigger: contextTrigger,
+                            substeps: substeps,
+                            snoozeCount: existingTask?.snoozeCount ?? 0,
+                            isSomeday: isSomeday,
+                            isMilestone: isMilestone,
+                            attachedURL: attachedURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : attachedURL.trimmingCharacters(in: .whitespacesAndNewlines),
+                            accountabilityBuddyName: buddyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : buddyName.trimmingCharacters(in: .whitespacesAndNewlines),
                             createdAt: existingTask?.createdAt ?? Date(),
                             updatedAt: Date()
                         )

@@ -25,34 +25,37 @@ struct StickyNotesView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Picker("Lọc", selection: $showPinnedOnly) {
-                        Text("Tất cả (\(viewModel.notes.count))").tag(false)
-                        Text("Đang ghim (\(viewModel.pinnedNotes.count))").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, 16)
+            ZStack {
+                ThemedBackgroundView(config: viewModel.preferences.theme, customImage: viewModel.customBackgroundImage)
 
-                    if displayedNotes.isEmpty {
-                        ContentUnavailableView(
-                            "Chưa có ghi chú",
-                            systemImage: "note.text.badge.plus",
-                            description: Text("Tạo ghi chú dính màu để ghim lên màn hình chính.")
-                        )
-                        .padding(.top, 40)
-                    } else {
-                        LazyVGrid(columns: columns, spacing: 12) {
-                            ForEach(displayedNotes) { note in
-                                stickyCard(note)
-                            }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Picker("Lọc", selection: $showPinnedOnly) {
+                            Text("Tất cả (\(viewModel.notes.count))").tag(false)
+                            Text("Đang ghim (\(viewModel.pinnedNotes.count))").tag(true)
                         }
+                        .pickerStyle(.segmented)
                         .padding(.horizontal, 16)
+
+                        if displayedNotes.isEmpty {
+                            ContentUnavailableView(
+                                "Chưa có ghi chú",
+                                systemImage: "note.text.badge.plus",
+                                description: Text("Tạo ghi chú dính màu để ghim lên màn hình chính.")
+                            )
+                            .padding(.top, 40)
+                        } else {
+                            LazyVGrid(columns: columns, spacing: 12) {
+                                ForEach(displayedNotes) { note in
+                                    stickyCard(note)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                        }
                     }
+                    .padding(.vertical, 10)
                 }
-                .padding(.vertical, 10)
             }
-            .background(Color(.systemGroupedBackground))
             .navigationTitle("Ghi chú dính màu")
             .searchable(text: $searchText, prompt: "Tìm ghi chú...")
             .toolbar {

@@ -3,12 +3,43 @@ import Foundation
 import WidgetKit
 #endif
 
+struct SavedHomeLocation: Codable, Equatable {
+    var latitude: Double
+    var longitude: Double
+    var radiusMeters: Double = 150
+    var label: String = "Nhà của tôi"
+    var wifiName: String = ""
+}
+
 struct AppPreferences: Codable, Equatable {
     var defaultSound: AlarmSoundOption = .gentleChime
     var defaultSnoozeMinutes: Int = 10
     var defaultAdvanceAlerts: [AdvanceReminder] = [.fifteenMinutes, .oneHour]
     var defaultTimeSensitive: Bool = true
     var autoStartLiveActivity: Bool = true
+    var enableHaptics: Bool = true
+    var enableCompletionSound: Bool = true
+    var sundaySomedayReviewEnabled: Bool = true
+    var activeFocusCategory: ContextCategory? = nil
+    var theme: ThemeConfiguration = ThemeConfiguration()
+    var homeLocation: SavedHomeLocation? = nil
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        defaultSound = try c.decodeIfPresent(AlarmSoundOption.self, forKey: .defaultSound) ?? .gentleChime
+        defaultSnoozeMinutes = try c.decodeIfPresent(Int.self, forKey: .defaultSnoozeMinutes) ?? 10
+        defaultAdvanceAlerts = try c.decodeIfPresent([AdvanceReminder].self, forKey: .defaultAdvanceAlerts) ?? [.fifteenMinutes, .oneHour]
+        defaultTimeSensitive = try c.decodeIfPresent(Bool.self, forKey: .defaultTimeSensitive) ?? true
+        autoStartLiveActivity = try c.decodeIfPresent(Bool.self, forKey: .autoStartLiveActivity) ?? true
+        enableHaptics = try c.decodeIfPresent(Bool.self, forKey: .enableHaptics) ?? true
+        enableCompletionSound = try c.decodeIfPresent(Bool.self, forKey: .enableCompletionSound) ?? true
+        sundaySomedayReviewEnabled = try c.decodeIfPresent(Bool.self, forKey: .sundaySomedayReviewEnabled) ?? true
+        activeFocusCategory = try c.decodeIfPresent(ContextCategory.self, forKey: .activeFocusCategory)
+        theme = try c.decodeIfPresent(ThemeConfiguration.self, forKey: .theme) ?? ThemeConfiguration()
+        homeLocation = try c.decodeIfPresent(SavedHomeLocation.self, forKey: .homeLocation)
+    }
 }
 
 final class AppGroupStore {
@@ -22,7 +53,7 @@ final class AppGroupStore {
     private let decoder: JSONDecoder
 
     private let selectedNoteIndexKey = "widget_selected_pinned_note_index"
-    private let seededFlagKey = "did_seed_initial_content_v1"
+    private let seededFlagKey = "did_seed_initial_content_v2"
 
     init(directory: URL? = nil, defaults: UserDefaults? = nil) {
         if let directory {
@@ -51,6 +82,9 @@ final class AppGroupStore {
     private var tasksURL: URL { baseDirectory.appendingPathComponent("tasks.json") }
     private var notesURL: URL { baseDirectory.appendingPathComponent("notes.json") }
     private var prefsURL: URL { baseDirectory.appendingPathComponent("preferences.json") }
+    private var sharedListsURL: URL { baseDirectory.appendingPathComponent("shared_lists.json") }
+    private var productivityURL: URL { baseDirectory.appendingPathComponent("productivity.json") }
+    var customBackgroundPhotoURL: URL { baseDirectory.appendingPathComponent("custom_background.jpg") }
 
     // MARK: - Seed initial sample data on first run
 
@@ -61,6 +95,12 @@ final class AppGroupStore {
         }
         if !FileManager.default.fileExists(atPath: notesURL.path) {
             saveNotes(Self.sampleNotes(), reloadWidgets: false)
+        }
+        if !FileManager.default.fileExists(atPath: sharedListsURL.path) {
+            saveSharedLists(Self.sampleSharedLists(), reloadWidgets: false)
+        }
+        if !FileManager.default.fileExists(atPath: productivityURL.path) {
+            saveProductivity(ProductivityData.sampleData())
         }
         defaults.set(true, forKey: seededFlagKey)
         reloadWidgets()
@@ -100,22 +140,29 @@ final class AppGroupStore {
         let updated = tasks[idx]
 
         var spawnedNext: ReminderTask?
-        if updated.isCompleted, let nextDue = updated.repeatRule.nextDate(after: updated.dueDate) {
-            let nextTask = ReminderTask(
-                title: updated.title,
-                notes: updated.notes,
-                dueDate: nextDue,
-                isCompleted: false,
-                priority: updated.priority,
-                repeatRule: updated.repeatRule,
-                advanceAlerts: updated.advanceAlerts,
-                alarmSound: updated.alarmSound,
-                isTimeSensitive: updated.isTimeSensitive,
-                snoozeMinutes: updated.snoozeMinutes,
-                tags: updated.tags
-            )
-            tasks.append(nextTask)
-            spawnedNext = nextTask
+        if updated.isCompleted {
+            recordProductivityEvent(isSnooze: false, isHighPriority: updated.priority.sortWeight >= 2)
+            if let nextDue = updated.repeatRule.nextDate(after: updated.dueDate) {
+                let nextTask = ReminderTask(
+                    title: updated.title,
+                    notes: updated.notes,
+                    dueDate: nextDue,
+                    isCompleted: false,
+                    priority: updated.priority,
+                    repeatRule: updated.repeatRule,
+                    advanceAlerts: updated.advanceAlerts,
+                    alarmSound: updated.alarmSound,
+                    isTimeSensitive: updated.isTimeSensitive,
+                    snoozeMinutes: updated.snoozeMinutes,
+                    tags: updated.tags,
+                    energyLevel: updated.energyLevel,
+                    estimatedMinutes: updated.estimatedMinutes,
+                    contextCategory: updated.contextCategory,
+                    contextTrigger: updated.contextTrigger
+                )
+                tasks.append(nextTask)
+                spawnedNext = nextTask
+            }
         }
 
         saveTasks(tasks)
@@ -124,13 +171,25 @@ final class AppGroupStore {
 
     @discardableResult
     func snoozeTask(id: UUID, minutes: Int) -> ReminderTask? {
+        let targetDate = max(Date(), Date()).addingTimeInterval(TimeInterval(minutes * 60))
+        return snoozeTask(id: id, toDate: targetDate, customBase: true, minutes: minutes)
+    }
+
+    @discardableResult
+    func snoozeTask(id: UUID, toDate: Date, customBase: Bool = false, minutes: Int = 0) -> ReminderTask? {
         var tasks = loadTasks()
         guard let idx = tasks.firstIndex(where: { $0.id == id }) else { return nil }
-        let baseDate = max(Date(), tasks[idx].dueDate)
-        tasks[idx].dueDate = baseDate.addingTimeInterval(TimeInterval(minutes * 60))
+        if customBase {
+            let baseDate = max(Date(), tasks[idx].dueDate)
+            tasks[idx].dueDate = baseDate.addingTimeInterval(TimeInterval(minutes * 60))
+        } else {
+            tasks[idx].dueDate = toDate
+        }
         tasks[idx].isCompleted = false
+        tasks[idx].snoozeCount += 1
         tasks[idx].updatedAt = Date()
         let updated = tasks[idx]
+        recordProductivityEvent(isSnooze: true, isHighPriority: updated.priority.sortWeight >= 2)
         saveTasks(tasks)
         return updated
     }
@@ -186,6 +245,129 @@ final class AppGroupStore {
         selectedWidgetNoteIndex = next
     }
 
+    // MARK: - Shared Lists
+
+    func loadSharedLists() -> [SharedList] {
+        queue.sync {
+            guard let data = try? Data(contentsOf: sharedListsURL),
+                  let lists = try? decoder.decode([SharedList].self, from: data) else {
+                return []
+            }
+            return lists
+        }
+    }
+
+    func saveSharedLists(_ lists: [SharedList], reloadWidgets shouldReload: Bool = true) {
+        queue.sync {
+            if let data = try? encoder.encode(lists) {
+                try? data.write(to: sharedListsURL, options: [.atomic])
+            }
+        }
+        if shouldReload {
+            reloadWidgets()
+        }
+    }
+
+    func toggleSharedListItem(listID: UUID, itemID: UUID) {
+        var lists = loadSharedLists()
+        guard let lIdx = lists.firstIndex(where: { $0.id == listID }),
+              let iIdx = lists[lIdx].items.firstIndex(where: { $0.id == itemID }) else { return }
+        lists[lIdx].items[iIdx].isChecked.toggle()
+        lists[lIdx].items[iIdx].updatedAt = Date()
+        lists[lIdx].updatedAt = Date()
+        saveSharedLists(lists)
+    }
+
+    // MARK: - Productivity & Gentle Streak
+
+    func loadProductivity() -> ProductivityData {
+        queue.sync {
+            guard let data = try? Data(contentsOf: productivityURL),
+                  let prod = try? decoder.decode(ProductivityData.self, from: data) else {
+                return ProductivityData.sampleData()
+            }
+            return prod
+        }
+    }
+
+    func saveProductivity(_ dataModel: ProductivityData) {
+        queue.sync {
+            if let data = try? encoder.encode(dataModel) {
+                try? data.write(to: productivityURL, options: [.atomic])
+            }
+        }
+    }
+
+    func recordProductivityEvent(isSnooze: Bool, isHighPriority: Bool, at date: Date = Date()) {
+        var prod = loadProductivity()
+        prod.logs.append(ProductivityLogEntry(timestamp: date, isSnooze: isSnooze, isHighPriority: isHighPriority))
+        if prod.logs.count > 400 {
+            prod.logs = Array(prod.logs.suffix(400))
+        }
+
+        if !isSnooze {
+            let todayKey = Self.dayKey(for: date)
+            let completedToday = prod.logs.filter { !$0.isSnooze && Self.dayKey(for: $0.timestamp) == todayKey }.count
+            if completedToday >= prod.streak.dailyTopGoal && prod.streak.lastQualifiedDayKey != todayKey {
+                if let prevKey = prod.streak.lastQualifiedDayKey,
+                   let prevDate = Self.date(fromDayKey: prevKey) {
+                    let gap = Calendar.current.dateComponents([.day], from: prevDate, to: Calendar.current.startOfDay(for: date)).day ?? 1
+                    if gap == 1 {
+                        prod.streak.currentStreak += 1
+                    } else if gap == 2 && prod.streak.freezeDaysAvailable > 0 {
+                        // Gentle Freeze Day protects the streak!
+                        prod.streak.freezeDaysAvailable -= 1
+                        prod.streak.usedFreezeDayKeys.append(prevKey)
+                        prod.streak.currentStreak += 1
+                    } else if gap > 1 {
+                        prod.streak.currentStreak = 1
+                    }
+                } else {
+                    prod.streak.currentStreak = max(1, prod.streak.currentStreak + 1)
+                }
+                prod.streak.longestStreak = max(prod.streak.longestStreak, prod.streak.currentStreak)
+                prod.streak.lastQualifiedDayKey = todayKey
+                if prod.streak.currentStreak % 7 == 0 && prod.streak.freezeDaysAvailable < 3 {
+                    prod.streak.freezeDaysAvailable += 1
+                }
+            }
+        }
+        saveProductivity(prod)
+    }
+
+    static func dayKey(for date: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 2026, c.month ?? 1, c.day ?? 1)
+    }
+
+    static func date(fromDayKey key: String) -> Date? {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    // MARK: - Custom Background Photo
+
+    func saveCustomBackgroundPhoto(_ jpegData: Data) {
+        queue.sync {
+            try? jpegData.write(to: customBackgroundPhotoURL, options: [.atomic])
+        }
+        reloadWidgets()
+    }
+
+    func loadCustomBackgroundPhotoData() -> Data? {
+        queue.sync {
+            try? Data(contentsOf: customBackgroundPhotoURL)
+        }
+    }
+
+    func removeCustomBackgroundPhoto() {
+        queue.sync {
+            try? FileManager.default.removeItem(at: customBackgroundPhotoURL)
+        }
+        reloadWidgets()
+    }
+
     // MARK: - Preferences
 
     func loadPreferences() -> AppPreferences {
@@ -204,6 +386,17 @@ final class AppGroupStore {
                 try? data.write(to: prefsURL, options: [.atomic])
             }
         }
+        reloadWidgets()
+    }
+
+    func setPendingVoiceCapture(_ value: Bool) {
+        defaults.set(value, forKey: "pending_open_voice_capture")
+    }
+
+    func consumePendingVoiceCapture() -> Bool {
+        guard defaults.bool(forKey: "pending_open_voice_capture") else { return false }
+        defaults.set(false, forKey: "pending_open_voice_capture")
+        return true
     }
 
     // MARK: - Widget Sync
@@ -214,18 +407,18 @@ final class AppGroupStore {
         #endif
     }
 
-    // MARK: - Default Vietnamese Sample Data
+    // MARK: - Rich Vietnamese Sample Data
 
     static func sampleTasks(now: Date = Date()) -> [ReminderTask] {
         let cal = Calendar.current
         let in45Min = now.addingTimeInterval(45 * 60)
         let in3Hours = now.addingTimeInterval(3 * 3600)
         let tomorrowMorning = cal.date(bySettingHour: 9, minute: 0, second: 0, of: cal.date(byAdding: .day, value: 1, to: now) ?? now) ?? now.addingTimeInterval(86400)
-        let in3Days = cal.date(bySettingHour: 17, minute: 0, second: 0, of: cal.date(byAdding: .day, value: 3, to: now) ?? now) ?? now.addingTimeInterval(3 * 86400)
+        let in14Days = cal.date(bySettingHour: 17, minute: 0, second: 0, of: cal.date(byAdding: .day, value: 14, to: now) ?? now) ?? now.addingTimeInterval(14 * 86400)
 
         return [
             ReminderTask(
-                title: "Nộp báo cáo tuần",
+                title: "Làm bài trình chiếu báo cáo tuần",
                 notes: "Đính kèm bảng số liệu kết quả và tài liệu tóm tắt tiến độ.",
                 dueDate: in45Min,
                 priority: .urgent,
@@ -234,7 +427,11 @@ final class AppGroupStore {
                 alarmSound: .urgentPulse,
                 isTimeSensitive: true,
                 snoozeMinutes: 5,
-                tags: ["Công việc", "Gấp"]
+                tags: ["Công việc", "Gấp"],
+                energyLevel: .deep,
+                estimatedMinutes: 30,
+                contextCategory: .work,
+                accountabilityBuddyName: "Minh Anh"
             ),
             ReminderTask(
                 title: "Thanh toán hóa đơn điện & mạng",
@@ -246,31 +443,67 @@ final class AppGroupStore {
                 alarmSound: .crystalBell,
                 isTimeSensitive: true,
                 snoozeMinutes: 15,
-                tags: ["Cá nhân", "Hóa đơn"]
+                tags: ["Cá nhân", "Hóa đơn"],
+                energyLevel: .quick,
+                estimatedMinutes: 5,
+                contextCategory: .personal
             ),
             ReminderTask(
-                title: "Họp nhóm chốt kế hoạch tuần mới",
-                notes: "Chuẩn bị nội dung trao đổi và kiểm tra các đầu việc quan trọng.",
+                title: "Nghe bài nói tiếng Anh 15 phút",
+                notes: "Tự động nhắc khi kết nối tai nghe AirPods.",
                 dueDate: tomorrowMorning,
                 priority: .medium,
-                repeatRule: .none,
-                advanceAlerts: [.fifteenMinutes, .oneHour],
-                alarmSound: .morningMarimba,
-                isTimeSensitive: false,
-                snoozeMinutes: 10,
-                tags: ["Công việc"]
-            ),
-            ReminderTask(
-                title: "Uống nước & tập thể dục 30 phút",
-                notes: "Nhắc lặp lại mỗi ngày.",
-                dueDate: in3Days,
-                priority: .low,
                 repeatRule: .daily,
                 advanceAlerts: [.fifteenMinutes],
+                alarmSound: .morningMarimba,
+                tags: ["Học tập"],
+                energyLevel: .quick,
+                estimatedMinutes: 15,
+                contextCategory: .personal,
+                contextTrigger: .airpodsConnected
+            ),
+            ReminderTask(
+                title: "Tưới cây ban công & uống vitamin",
+                notes: "Nhắc nhẹ mỗi khi về đến nhà.",
+                dueDate: tomorrowMorning,
+                priority: .low,
+                repeatRule: .daily,
+                advanceAlerts: [],
                 alarmSound: .gentleChime,
-                isTimeSensitive: false,
-                snoozeMinutes: 10,
-                tags: ["Sức khỏe"]
+                tags: ["Gia đình"],
+                energyLevel: .quick,
+                estimatedMinutes: 5,
+                contextCategory: .personal,
+                contextTrigger: .arrivingHome
+            ),
+            ReminderTask(
+                title: "Hoàn thành mục tiêu Tết 2027",
+                notes: "Cột mốc lớn: chốt công việc năm cũ, mua quà biếu gia đình và đặt vé.",
+                dueDate: in14Days,
+                priority: .high,
+                alarmSound: .crystalBell,
+                tags: ["Cột mốc"],
+                energyLevel: .deep,
+                estimatedMinutes: 60,
+                contextCategory: .personal,
+                substeps: [
+                    TaskSubstep(title: "Lên danh sách quà biếu hai bên gia đình", estimatedMinutes: 10, isDone: true),
+                    TaskSubstep(title: "Kiểm tra lịch nghỉ và phương tiện di chuyển", estimatedMinutes: 10, isDone: true),
+                    TaskSubstep(title: "Tổng kết công việc bàn giao trước nghỉ lễ", estimatedMinutes: 20, isDone: false),
+                    TaskSubstep(title: "Dọn dẹp nhà cửa và trang trí góc làm việc", estimatedMinutes: 20, isDone: false)
+                ],
+                isMilestone: true
+            ),
+            ReminderTask(
+                title: "Học khóa nhiếp ảnh cơ bản cuối tuần",
+                notes: "Chưa gấp — để trong hộp ủ ý tưởng, Chủ Nhật xem lại.",
+                dueDate: in14Days,
+                priority: .low,
+                tags: ["Ý tưởng"],
+                energyLevel: .medium,
+                estimatedMinutes: 30,
+                contextCategory: .personal,
+                isSomeday: true
             )
         ]
     }
@@ -303,6 +536,32 @@ final class AppGroupStore {
                 pinOrder: 2,
                 createdAt: now.addingTimeInterval(-10800),
                 updatedAt: now.addingTimeInterval(-5400)
+            )
+        ]
+    }
+
+    static func sampleSharedLists() -> [SharedList] {
+        [
+            SharedList(
+                title: "Đi siêu thị cuối tuần",
+                emoji: "🛒",
+                members: ["Lê Tiến Dũng", "Gia đình"],
+                items: [
+                    SharedListItem(title: "Trứng gà ta (1 vỉ)", isChecked: true, assignee: "Dũng"),
+                    SharedListItem(title: "Sữa tươi không đường", isChecked: false, assignee: "Dũng"),
+                    SharedListItem(title: "Rau cải ngọt & cà chua", isChecked: false, assignee: "Vợ"),
+                    SharedListItem(title: "Trái cây tráng miệng", isChecked: false, assignee: "Vợ")
+                ]
+            ),
+            SharedList(
+                title: "Đồ mang đi du lịch",
+                emoji: "🧳",
+                members: ["Lê Tiến Dũng", "Nhóm bạn"],
+                items: [
+                    SharedListItem(title: "Sạc dự phòng & dây sạc", isChecked: true, assignee: "Dũng"),
+                    SharedListItem(title: "Áo khoác gió & kính râm", isChecked: false, assignee: "Dũng"),
+                    SharedListItem(title: "Thuốc say xe & băng cá nhân", isChecked: false, assignee: "Bạn")
+                ]
             )
         ]
     }

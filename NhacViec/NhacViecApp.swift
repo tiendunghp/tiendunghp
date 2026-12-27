@@ -106,6 +106,10 @@ struct NhacViecApp: App {
                         if newPhase == .active {
                             viewModel.reloadFromStore()
                             NotificationManager.shared.refreshAuthorizationStatus()
+                            if AppGroupStore.shared.consumePendingVoiceCapture() {
+                                viewModel.quickCaptureInitialMode = .nlpVoice
+                                viewModel.isShowingQuickCaptureSheet = true
+                            }
                         }
                     }
             }

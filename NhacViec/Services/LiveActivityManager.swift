@@ -13,9 +13,10 @@ enum LiveActivityResult {
 final class LiveActivityManager: ObservableObject {
     static let shared = LiveActivityManager()
 
-    /// Tracks the currently monitored task (drives both native Dynamic Island/Lock Screen AND the in-app floating Đảo trực tiếp pill).
     @Published var activeTaskID: UUID?
     @Published var activeTask: ReminderTask?
+    @Published var isTwoMinuteMode: Bool = false
+    @Published var twoMinuteEndDate: Date? = nil
     @Published var isNativeActivityRunning: Bool = false
     @Published var lastDiagnosticNote: String?
 
@@ -30,6 +31,13 @@ final class LiveActivityManager: ObservableObject {
         }
         #endif
         return false
+    }
+
+    var activeCountdownTargetDate: Date? {
+        if isTwoMinuteMode, let end = twoMinuteEndDate {
+            return end
+        }
+        return activeTask?.dueDate
     }
 
     func refreshActiveState() {
@@ -47,14 +55,39 @@ final class LiveActivityManager: ObservableObject {
     }
 
     @discardableResult
-    func startOrUpdate(for task: ReminderTask, completedToday: Int, totalToday: Int) async -> LiveActivityResult {
-        // Always activate the live countdown pill inside the app immediately so the user gets instant visual feedback.
+    func startTwoMinuteMicroStart(for task: ReminderTask, completedToday: Int, totalToday: Int) async -> LiveActivityResult {
+        let endDate = Date().addingTimeInterval(120)
+        isTwoMinuteMode = true
+        twoMinuteEndDate = endDate
+        return await startOrUpdate(
+            for: task,
+            completedToday: completedToday,
+            totalToday: totalToday,
+            overrideDueDate: endDate,
+            twoMinuteMode: true
+        )
+    }
+
+    @discardableResult
+    func startOrUpdate(
+        for task: ReminderTask,
+        completedToday: Int,
+        totalToday: Int,
+        overrideDueDate: Date? = nil,
+        twoMinuteMode: Bool = false
+    ) async -> LiveActivityResult {
         activeTaskID = task.id
         activeTask = task
+        isTwoMinuteMode = twoMinuteMode
+        twoMinuteEndDate = twoMinuteMode ? (overrideDueDate ?? Date().addingTimeInterval(120)) : nil
+
+        let targetDate = overrideDueDate ?? task.dueDate
 
         #if canImport(ActivityKit)
         guard #available(iOS 16.2, *) else {
-            let reason = "Thiết bị chưa hỗ trợ Hoạt động trực tiếp ngoài màn hình khóa; đang hiển thị Đảo trực tiếp trong ứng dụng."
+            let reason = twoMinuteMode
+                ? "Bắt đầu đếm ngược 120 giây làm thử!"
+                : "Đang hiển thị Đảo trực tiếp trong ứng dụng."
             isNativeActivityRunning = false
             lastDiagnosticNote = reason
             return .startedInAppFallback(reason: reason)
@@ -62,21 +95,24 @@ final class LiveActivityManager: ObservableObject {
 
         let authInfo = ActivityAuthorizationInfo()
         guard authInfo.areActivitiesEnabled else {
-            let reason = "Đã bật Đảo trực tiếp trong ứng dụng. Để hiện ngoài màn hình khóa, hãy bật Hoạt động trực tiếp trong Cài đặt."
+            let reason = twoMinuteMode
+                ? "Đang đếm ngược 2 phút (120 giây) trên Đảo trực tiếp!"
+                : "Đã bật Đảo trực tiếp trong ứng dụng. Bật Hoạt động trực tiếp trong Cài đặt để hiện ngoài màn hình khóa."
             isNativeActivityRunning = false
             lastDiagnosticNote = reason
             return .startedInAppFallback(reason: reason)
         }
 
         let state = DeadlineActivityAttributes.ContentState(
-            taskTitle: task.title,
-            dueDate: task.dueDate,
+            taskTitle: twoMinuteMode ? "Làm thử 2p: \(task.title)" : task.title,
+            dueDate: targetDate,
             priorityRaw: task.priority.rawValue,
-            isUrgent: task.isTimeSensitive || task.priority == .urgent,
+            isUrgent: twoMinuteMode || task.isTimeSensitive || task.priority == .urgent,
             completedToday: completedToday,
-            totalToday: max(totalToday, 1)
+            totalToday: max(totalToday, 1),
+            isTwoMinuteMode: twoMinuteMode
         )
-        let safeStaleDate = max(Date(), task.dueDate).addingTimeInterval(3600)
+        let safeStaleDate = max(Date(), targetDate).addingTimeInterval(3600)
 
         for activity in Activity<DeadlineActivityAttributes>.activities {
             if activity.attributes.taskID == task.id.uuidString {
@@ -91,7 +127,7 @@ final class LiveActivityManager: ObservableObject {
 
         let attributes = DeadlineActivityAttributes(
             taskID: task.id.uuidString,
-            categoryLabel: task.tags.first ?? "Báo hạn"
+            categoryLabel: twoMinuteMode ? "Làm thử 2 phút" : (task.tags.first ?? "Báo hạn")
         )
         do {
             _ = try Activity<DeadlineActivityAttributes>.request(
@@ -103,7 +139,9 @@ final class LiveActivityManager: ObservableObject {
             lastDiagnosticNote = nil
             return .startedNative
         } catch {
-            let reason = "Đã bật Đảo trực tiếp trong ứng dụng (chứng chỉ ký miễn phí giới hạn Hoạt động trực tiếp ngoài màn hình khóa)."
+            let reason = twoMinuteMode
+                ? "Đang đếm ngược 120 giây trên Đảo trực tiếp!"
+                : "Đã bật Đảo trực tiếp trong ứng dụng."
             isNativeActivityRunning = false
             lastDiagnosticNote = reason
             return .startedInAppFallback(reason: reason)
@@ -119,6 +157,8 @@ final class LiveActivityManager: ObservableObject {
     func endAll() async {
         activeTaskID = nil
         activeTask = nil
+        isTwoMinuteMode = false
+        twoMinuteEndDate = nil
         isNativeActivityRunning = false
         lastDiagnosticNote = nil
         #if canImport(ActivityKit)
