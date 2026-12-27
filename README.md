@@ -1,4 +1,4 @@
-# Nhắc Việc — Ứng dụng Nhắc Việc, Báo Hạn, Chuông & Ghi Chú Màn Hình Chính (iOS & Android)
+# Nhắc Việc — Ứng dụng Nhắc Việc, Báo hạn, Chuông & Ghi Chú Màn Hình Chính (iOS & Android)
 
 Dự án gồm **2 phương án hoàn chỉnh** trong cùng repository:
 
