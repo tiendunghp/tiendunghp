@@ -202,26 +202,7 @@ struct CreatePlanSheet: View {
             .tint(accent)
 
             ForEach(plan.stages) { stage in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(stage.title)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(accent)
-                    ForEach(stage.steps) { step in
-                        HStack(spacing: 6) {
-                            Image(systemName: step.dependsOnStepID == nil ? "circle" : "link.circle.fill")
-                                .font(.caption2)
-                                .foregroundStyle(step.dependsOnStepID == nil ? .secondary : .orange)
-                            Text(step.title)
-                                .font(.caption)
-                            Spacer()
-                            Text("\(step.estimatedMinutes)p")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .padding(10)
-                .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+                stagePreviewCard(stage)
             }
 
             Button {
@@ -241,5 +222,28 @@ struct CreatePlanSheet: View {
         }
         .padding(14)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func stagePreviewCard(_ stage: PlanStage) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(stage.title)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(accent)
+            ForEach(stage.steps) { step in
+                HStack(spacing: 6) {
+                    Image(systemName: step.dependsOnStepID == nil ? "circle" : "link.circle.fill")
+                        .font(.caption2)
+                        .foregroundStyle(step.dependsOnStepID == nil ? Color.secondary : Color.orange)
+                    Text(step.title)
+                        .font(.caption)
+                    Spacer()
+                    Text("\(step.estimatedMinutes)p")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(10)
+        .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 }

@@ -788,7 +788,7 @@ final class AppViewModel: ObservableObject {
     func togglePlanStep(planID: UUID, stepID: UUID) {
         let res = store.togglePlanStepCompletion(planID: planID, stepID: stepID)
         if let blocker = res.blockedByTitle {
-            FeedbackService.shared.warningBuzz()
+            FeedbackService.shared.warningTap()
             showToast("⛓️ Cần hoàn thành trước: \"\(blocker)\"")
             return
         }
@@ -797,10 +797,7 @@ final class AppViewModel: ObservableObject {
         productivity = store.loadProductivity()
 
         if let unlocked = res.unlockedStageTitle {
-            FeedbackService.shared.taskCompleted(
-                hapticsEnabled: preferences.enableHaptics,
-                soundEnabled: preferences.enableCompletionSound
-            )
+            FeedbackService.shared.taskCompleted()
             let fed = store.autoFeedPlanStepsIntoToday()
             if fed > 0 {
                 tasks = store.loadTasks()
@@ -844,10 +841,7 @@ final class AppViewModel: ObservableObject {
         if added {
             store.recordProductivityEvent(isSnooze: false, isHighPriority: true)
             productivity = store.loadProductivity()
-            FeedbackService.shared.taskCompleted(
-                hapticsEnabled: preferences.enableHaptics,
-                soundEnabled: preferences.enableCompletionSound
-            )
+            FeedbackService.shared.taskCompleted()
             showToast("🌱 Tuyệt vời! Đã giữ mạch Ngày tối thiểu (\(plan.minimumViableMinutes)p) hôm nay")
         } else {
             showToast("Bạn đã hoàn thành Ngày tối thiểu hôm nay rồi!")
@@ -879,7 +873,7 @@ final class AppViewModel: ObservableObject {
 
     func startPlanFocusSession(plan: ActionPlan, step: PlanStep, durationMinutes: Int? = nil) {
         if let blocker = plan.blockerStepTitle(for: step) {
-            FeedbackService.shared.warningBuzz()
+            FeedbackService.shared.warningTap()
             showToast("⛓️ Chưa tới lượt — hãy xong \"\(blocker)\" trước")
             return
         }
