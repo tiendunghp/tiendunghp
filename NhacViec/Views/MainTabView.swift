@@ -99,11 +99,18 @@ struct MainTabView: View {
             QuickNoteModalView()
                 .environmentObject(viewModel)
                 .environment(\.locale, Locale(identifier: "vi_VN"))
+                .preferredColorScheme(viewModel.preferences.theme.appearanceMode.colorScheme)
         }
-        .sheet(isPresented: $viewModel.isShowingQuickCaptureSheet) {
-            QuickCaptureToolsSheet(selectedMode: viewModel.quickCaptureInitialMode)
-                .environmentObject(viewModel)
-                .environment(\.locale, Locale(identifier: "vi_VN"))
+        .sheet(isPresented: $viewModel.isShowingQuickCaptureSheet, onDismiss: {
+            viewModel.autoStartVoiceCapture = false
+        }) {
+            QuickCaptureToolsSheet(
+                selectedMode: viewModel.quickCaptureInitialMode,
+                autoStartVoice: viewModel.autoStartVoiceCapture
+            )
+            .environmentObject(viewModel)
+            .environment(\.locale, Locale(identifier: "vi_VN"))
+            .preferredColorScheme(viewModel.preferences.theme.appearanceMode.colorScheme)
         }
         .sheet(isPresented: $viewModel.isShowingThemeStudio) {
             NavigationStack {
@@ -116,13 +123,17 @@ struct MainTabView: View {
                     }
             }
             .environment(\.locale, Locale(identifier: "vi_VN"))
+            .preferredColorScheme(viewModel.preferences.theme.appearanceMode.colorScheme)
         }
-        .sheet(isPresented: $viewModel.isCreatingNewTask) {
-            TaskEditorSheet(task: nil) { newTask in
+        .sheet(isPresented: $viewModel.isCreatingNewTask, onDismiss: {
+            viewModel.prefilledTaskDueDate = nil
+        }) {
+            TaskEditorSheet(task: nil, initialDueDate: viewModel.prefilledTaskDueDate) { newTask in
                 viewModel.upsertTask(newTask)
             }
             .environmentObject(viewModel)
             .environment(\.locale, Locale(identifier: "vi_VN"))
+            .preferredColorScheme(viewModel.preferences.theme.appearanceMode.colorScheme)
         }
         .sheet(item: $viewModel.editingTask) { task in
             TaskEditorSheet(task: task) { updated in
@@ -130,6 +141,7 @@ struct MainTabView: View {
             }
             .environmentObject(viewModel)
             .environment(\.locale, Locale(identifier: "vi_VN"))
+            .preferredColorScheme(viewModel.preferences.theme.appearanceMode.colorScheme)
         }
         .sheet(item: $viewModel.editingNote) { note in
             NoteEditorSheet(note: note) { updated in
@@ -141,6 +153,7 @@ struct MainTabView: View {
                 viewModel.convertNoteToTask(note)
             }
             .environment(\.locale, Locale(identifier: "vi_VN"))
+            .preferredColorScheme(viewModel.preferences.theme.appearanceMode.colorScheme)
         }
     }
 

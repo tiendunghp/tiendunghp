@@ -77,9 +77,11 @@ final class AppViewModel: ObservableObject {
     @Published var isShowingQuickNoteSheet: Bool = false
     @Published var isShowingQuickCaptureSheet: Bool = false
     @Published var quickCaptureInitialMode: CaptureMode = .nlpVoice
+    @Published var autoStartVoiceCapture: Bool = false
     @Published var isShowingThemeStudio: Bool = false
     @Published var editingTask: ReminderTask?
     @Published var isCreatingNewTask: Bool = false
+    @Published var prefilledTaskDueDate: Date? = nil
     @Published var editingNote: StickyNote?
 
     // Anti-procrastination "Làm thử 2 phút" suggestion after >2 snoozes
@@ -216,6 +218,32 @@ final class AppViewModel: ObservableObject {
 
     var totalTodayCount: Int {
         todayTasks.count + completedTodayCount
+    }
+
+    // MARK: - Quick Modal Launchers & Appearance
+
+    func openNewTaskSheet(prefilledDate: Date? = nil) {
+        prefilledTaskDueDate = prefilledDate
+        isCreatingNewTask = true
+    }
+
+    func openInstantVoiceReminder() {
+        FeedbackService.shared.gentleTap()
+        quickCaptureInitialMode = .nlpVoice
+        autoStartVoiceCapture = true
+        isShowingQuickCaptureSheet = true
+    }
+
+    func cycleAppearanceMode() {
+        let next: AppAppearanceMode
+        switch preferences.theme.appearanceMode {
+        case .system: next = .dark
+        case .dark: next = .light
+        case .light: next = .system
+        }
+        updatePreferences { $0.theme.appearanceMode = next }
+        FeedbackService.shared.gentleTap()
+        showToast("Đã chuyển giao diện: \(next.title)")
     }
 
     // MARK: - Task Mutations
@@ -689,8 +717,7 @@ final class AppViewModel: ObservableObject {
             isCreatingNewTask = true
         case .voiceCapture:
             selectedTab = 0
-            quickCaptureInitialMode = .nlpVoice
-            isShowingQuickCaptureSheet = true
+            openInstantVoiceReminder()
         case .note(let id):
             selectedTab = 2
             if let note = notes.first(where: { $0.id == id }) {

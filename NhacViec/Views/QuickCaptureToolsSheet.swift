@@ -16,6 +16,8 @@ struct QuickCaptureToolsSheet: View {
     @StateObject private var voiceService = VoiceCaptureService()
 
     @State var selectedMode: CaptureMode = .nlpVoice
+    var autoStartVoice: Bool = false
+    @State private var hasAutoStartedVoice: Bool = false
     @State private var nlpInput: String = ""
     @State private var selectedBillPhoto: PhotosPickerItem? = nil
     @State private var isScanning: Bool = false
@@ -82,6 +84,12 @@ struct QuickCaptureToolsSheet: View {
                        let uiImg = UIImage(data: data) {
                         ocrResult = await ReceiptOCRService.recognize(image: uiImg)
                     }
+                }
+            }
+            .onAppear {
+                if autoStartVoice && !hasAutoStartedVoice && selectedMode == .nlpVoice {
+                    hasAutoStartedVoice = true
+                    Task { await voiceService.startRecording() }
                 }
             }
             .onDisappear {

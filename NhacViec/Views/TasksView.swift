@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TasksView: View {
     @EnvironmentObject private var viewModel: AppViewModel
+    @State private var showMonthlyCalendar: Bool = false
 
     private var theme: ThemeConfiguration { viewModel.preferences.theme }
     private var accent: Color { theme.preset.accentColor }
@@ -12,6 +13,24 @@ struct TasksView: View {
                 ThemedBackgroundView(config: theme, customImage: viewModel.customBackgroundImage)
 
                 VStack(spacing: 0) {
+                    // View Mode Switcher: Danh sách vs Lịch tháng
+                    Picker("Chế độ xem", selection: $showMonthlyCalendar) {
+                        Text("Danh sách").tag(false)
+                        Text("Lịch tháng").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+
+                    if showMonthlyCalendar {
+                        ScrollView {
+                            MonthlyCalendarCard(compactMode: false)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 6)
+                                .padding(.bottom, 28)
+                        }
+                    } else {
                     // Task Filter Pills
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -26,14 +45,14 @@ struct TasksView: View {
                                         .font(.subheadline.weight(.semibold))
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 7)
-                                        .background(selected ? accent : Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity), in: Capsule())
+                                        .liquidGlassPill(theme, isActive: selected)
                                         .foregroundStyle(selected ? .white : .primary)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                         .padding(.horizontal, 16)
-                        .padding(.top, 10)
+                        .padding(.top, 6)
                         .padding(.bottom, 6)
                     }
 
@@ -123,25 +142,39 @@ struct TasksView: View {
                         .listStyle(.plain)
                         .scrollContentBackground(.hidden)
                     }
+                    }
                 }
             }
             .navigationTitle("Nhắc việc & Báo hạn")
             .searchable(text: $viewModel.searchQuery, prompt: "Tìm việc, nhãn phân loại...")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        viewModel.isCreatingNewTask = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus")
+                    HStack(spacing: 8) {
+                        Button {
+                            viewModel.openInstantVoiceReminder()
+                        } label: {
+                            Image(systemName: "mic.fill")
                                 .font(.caption.weight(.bold))
-                            Text("Tạo nhắc việc")
-                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(7)
+                                .background(Color.red, in: Circle())
                         }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(accent, in: Capsule())
+                        .accessibilityLabel("Nhắc việc nhanh bằng giọng nói")
+
+                        Button {
+                            viewModel.openNewTaskSheet()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "plus")
+                                    .font(.caption.weight(.bold))
+                                Text("Tạo nhắc việc")
+                                    .font(.caption.weight(.bold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(accent, in: Capsule())
+                        }
                     }
                 }
             }
@@ -307,13 +340,13 @@ struct TaskEditorSheet: View {
     @State private var attachedURL: String
     @State private var substeps: [TaskSubstep]
 
-    init(task: ReminderTask?, onSave: @escaping (ReminderTask) -> Void) {
+    init(task: ReminderTask?, initialDueDate: Date? = nil, onSave: @escaping (ReminderTask) -> Void) {
         self.existingTask = task
         self.onSave = onSave
         let prefs = AppGroupStore.shared.loadPreferences()
         _title = State(initialValue: task?.title ?? "")
         _notes = State(initialValue: task?.notes ?? "")
-        _dueDate = State(initialValue: task?.dueDate ?? Date().addingTimeInterval(3600))
+        _dueDate = State(initialValue: task?.dueDate ?? initialDueDate ?? Date().addingTimeInterval(3600))
         _priority = State(initialValue: task?.priority ?? .high)
         _repeatRule = State(initialValue: task?.repeatRule ?? .none)
         _advanceAlerts = State(initialValue: Set(task?.advanceAlerts ?? prefs.defaultAdvanceAlerts))

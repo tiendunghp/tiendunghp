@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HomeDashboardView: View {
     @EnvironmentObject private var viewModel: AppViewModel
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var liveActivityManager = LiveActivityManager.shared
 
     @State private var quickTitle: String = ""
@@ -15,6 +16,7 @@ struct HomeDashboardView: View {
 
     private var theme: ThemeConfiguration { viewModel.preferences.theme }
     private var accent: Color { theme.preset.accentColor }
+    private var lightHeader: Bool { theme.usesLightHeaderText(for: colorScheme) }
 
     private var effectiveScheduledDate: Date? {
         if isCustomDateEnabled { return customDueDate }
@@ -23,7 +25,7 @@ struct HomeDashboardView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
+            ZStack(alignment: .bottomTrailing) {
                 ThemedBackgroundView(config: theme, customImage: viewModel.customBackgroundImage)
 
                 ScrollView {
@@ -31,32 +33,70 @@ struct HomeDashboardView: View {
                         // Single-line header: Nhắc Việc cho Lê Tiến Dũng + "+ Tạo nhắc việc"
                         headerBar
 
-                        // Quick Utility Strip: Chủ đề, Nói/Gõ nhanh, Quét hóa đơn, Chế độ Tập trung, Đang mệt
+                        // Quick Utility Strip: Chủ đề & Kính, Sáng/Tối, Quét hóa đơn, Chế độ Tập trung, Đang mệt
                         quickToolsStrip
+
+                        // Dedicated Instant Voice Quick Reminder Button
+                        voiceQuickReminderBar
 
                         // 1. Instant Quick Note Composer right on the Home Screen
                         quickNoteComposerCard
 
-                        // 2. Nearest Deadline Hero Card (with Smart Snooze, Chia nhỏ, Làm thử 2p, Đảo trực tiếp, Nhắc bạn)
+                        // 2. Nearest Deadline Hero Card
                         if let urgentTask = viewModel.nextUrgentDeadline {
                             nextDeadlineCard(task: urgentTask)
                         }
 
-                        // 3. Milestone Countdown Preview (if any)
+                        // 3. Monthly Calendar with Red Dots for Scheduled Reminders
+                        MonthlyCalendarCard(compactMode: true)
+
+                        // 4. Milestone Countdown Preview (if any)
                         if let milestone = viewModel.milestoneTasks.first {
                             milestonePreviewCard(milestone)
                         }
 
-                        // 4. Today's Tasks & Deadlines
+                        // 5. Today's Tasks & Deadlines
                         todayTasksSection
 
-                        // 5. Pinned Sticky Notes preview
+                        // 6. Pinned Sticky Notes preview
                         pinnedNotesSection
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
-                    .padding(.bottom, 28)
+                    .padding(.bottom, 86)
                 }
+
+                // Floating Liquid Glass Voice Quick Reminder Button (thumb-friendly)
+                Button {
+                    viewModel.openInstantVoiceReminder()
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "mic.fill")
+                            .font(.subheadline.weight(.bold))
+                        Text("Nói nhắc việc")
+                            .font(.caption.weight(.bold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 12)
+                    .background(
+                        LinearGradient(
+                            colors: [Color.red, accent],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        in: Capsule()
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(Color.white.opacity(0.45), lineWidth: 1.2)
+                    )
+                    .shadow(color: accent.opacity(0.38), radius: 12, y: 5)
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 16)
+                .padding(.bottom, 14)
+                .accessibilityLabel("Nút nhắc việc nhanh bằng giọng nói")
             }
             .toolbar(.hidden, for: .navigationBar)
             .toolbar {
@@ -75,8 +115,8 @@ struct HomeDashboardView: View {
         HStack(spacing: 8) {
             Text("Nhắc Việc cho Lê Tiến Dũng")
                 .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(theme.usesLightHeaderText ? .white : .primary)
-                .shadow(color: theme.usesLightHeaderText ? .black.opacity(0.35) : .clear, radius: 3, y: 1)
+                .foregroundStyle(lightHeader ? .white : .primary)
+                .shadow(color: lightHeader ? .black.opacity(0.35) : .clear, radius: 3, y: 1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.62)
                 .layoutPriority(1)
@@ -84,7 +124,7 @@ struct HomeDashboardView: View {
             Spacer(minLength: 4)
 
             Button {
-                viewModel.isCreatingNewTask = true
+                viewModel.openNewTaskSheet()
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "plus")
@@ -97,13 +137,60 @@ struct HomeDashboardView: View {
                 .padding(.horizontal, 11)
                 .padding(.vertical, 7)
                 .background(accent, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.3), lineWidth: 0.8))
             }
             .buttonStyle(.plain)
             .fixedSize()
         }
     }
 
-    // MARK: - Quick Tools Strip (Theme, Voice/NLP, OCR, Focus Mode, Tired Mode)
+    // MARK: - Dedicated Instant Voice Quick Reminder Bar
+
+    private var voiceQuickReminderBar: some View {
+        Button {
+            viewModel.openInstantVoiceReminder()
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.red, Color.pink],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 38, height: 38)
+                        .shadow(color: Color.red.opacity(0.32), radius: 6, y: 2)
+                    Image(systemName: "mic.fill")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nhắc việc nhanh bằng giọng nói")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.primary)
+                    Text("Chạm & nói: \"Gọi cho mẹ 8h tối mai\" → tự đặt hạn & chuông")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "waveform")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(accent)
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 10)
+            .themedCard(theme)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Quick Tools Strip (Theme & Glass, Light/Dark, OCR, Focus Mode, Tired Mode)
 
     private var quickToolsStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -111,37 +198,38 @@ struct HomeDashboardView: View {
                 Button {
                     viewModel.isShowingThemeStudio = true
                 } label: {
-                    Label("\(theme.preset.iconEmoji) Chủ đề", systemImage: "paintpalette.fill")
+                    Label("\(theme.preset.iconEmoji) Kính & Chủ đề", systemImage: "paintpalette.fill")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity), in: Capsule())
+                        .liquidGlassPill(theme)
                         .foregroundStyle(.primary)
                 }
                 .buttonStyle(.plain)
 
+                // 1-tap Light / Dark / System Theme Toggle
                 Button {
-                    viewModel.quickCaptureInitialMode = .nlpVoice
-                    viewModel.isShowingQuickCaptureSheet = true
+                    viewModel.cycleAppearanceMode()
                 } label: {
-                    Label("Nói / Gõ nhanh", systemImage: "mic.fill")
+                    Label("Chế độ: \(theme.appearanceMode.title)", systemImage: theme.appearanceMode.iconName)
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity), in: Capsule())
-                        .foregroundStyle(accent)
+                        .liquidGlassPill(theme, isActive: theme.appearanceMode == .dark)
+                        .foregroundStyle(theme.appearanceMode == .dark ? .white : .primary)
                 }
                 .buttonStyle(.plain)
 
                 Button {
                     viewModel.quickCaptureInitialMode = .ocrScan
+                    viewModel.autoStartVoiceCapture = false
                     viewModel.isShowingQuickCaptureSheet = true
                 } label: {
                     Label("Quét hóa đơn", systemImage: "doc.text.viewfinder")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity), in: Capsule())
+                        .liquidGlassPill(theme)
                         .foregroundStyle(.primary)
                 }
                 .buttonStyle(.plain)
@@ -159,10 +247,7 @@ struct HomeDashboardView: View {
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(
-                        viewModel.preferences.activeFocusCategory != nil ? accent : Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity),
-                        in: Capsule()
-                    )
+                    .liquidGlassPill(theme, isActive: viewModel.preferences.activeFocusCategory != nil)
                     .foregroundStyle(viewModel.preferences.activeFocusCategory != nil ? .white : .primary)
                 }
 
@@ -178,9 +263,10 @@ struct HomeDashboardView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(
-                            viewModel.isTiredMode ? Color.green : Color(.secondarySystemGroupedBackground).opacity(theme.cardOpacity),
+                            viewModel.isTiredMode ? Color.green : Color.clear,
                             in: Capsule()
                         )
+                        .liquidGlassPill(theme, isActive: false)
                         .foregroundStyle(viewModel.isTiredMode ? .white : .primary)
                 }
                 .buttonStyle(.plain)
@@ -556,11 +642,11 @@ struct HomeDashboardView: View {
             HStack {
                 Text("Nhắc việc hôm nay (\(viewModel.todayTasks.count))")
                     .font(.headline)
-                    .foregroundStyle(theme.usesLightHeaderText ? .white : .primary)
+                    .foregroundStyle(lightHeader ? .white : .primary)
                 Spacer()
                 Button("Xem tất cả") { viewModel.selectedTab = 1 }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(theme.usesLightHeaderText ? .white.opacity(0.92) : accent)
+                    .foregroundStyle(lightHeader ? .white.opacity(0.92) : accent)
             }
 
             if viewModel.todayTasks.isEmpty {
@@ -596,11 +682,11 @@ struct HomeDashboardView: View {
             HStack {
                 Label("Đang ghim màn hình chính (\(viewModel.pinnedNotes.count))", systemImage: "pin.fill")
                     .font(.headline)
-                    .foregroundStyle(theme.usesLightHeaderText ? .white : .primary)
+                    .foregroundStyle(lightHeader ? .white : .primary)
                 Spacer()
                 Button("Quản lý") { viewModel.selectedTab = 2 }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(theme.usesLightHeaderText ? .white.opacity(0.92) : accent)
+                    .foregroundStyle(lightHeader ? .white.opacity(0.92) : accent)
             }
 
             if viewModel.pinnedNotes.isEmpty {

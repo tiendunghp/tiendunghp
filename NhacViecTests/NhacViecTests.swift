@@ -158,4 +158,26 @@ final class NhacViecTests: XCTestCase {
         XCTAssertTrue(res.suggestedTitle.contains("685.000"))
         XCTAssertNotNil(res.detectedDueDate)
     }
+
+    func testLiquidGlassAndAppearanceThemePersistence() {
+        XCTAssertEqual(AppAppearanceMode.allCases.count, 3)
+        XCTAssertEqual(GlassMaterialStyle.allCases.count, 4)
+
+        var prefs = store.loadPreferences()
+        prefs.theme.appearanceMode = .dark
+        prefs.theme.enableLiquidGlass = true
+        prefs.theme.glassStyle = .crystal
+        prefs.theme.glassTintStrength = 0.35
+        prefs.theme.glassHighlightIntensity = 0.88
+        prefs.theme.glassShadowDepth = 0.62
+        store.savePreferences(prefs)
+
+        let reloaded = store.loadPreferences()
+        XCTAssertEqual(reloaded.theme.appearanceMode, .dark)
+        XCTAssertEqual(reloaded.theme.enableLiquidGlass, true)
+        XCTAssertEqual(reloaded.theme.glassStyle, .crystal)
+        XCTAssertEqual(reloaded.theme.glassTintStrength, 0.35, accuracy: 0.001)
+        XCTAssertEqual(reloaded.theme.glassHighlightIntensity, 0.88, accuracy: 0.001)
+        XCTAssertEqual(reloaded.theme.glassShadowDepth, 0.62, accuracy: 0.001)
+    }
 }

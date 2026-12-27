@@ -16,13 +16,28 @@ struct SettingsView: View {
                             .environmentObject(viewModel)
                     } label: {
                         HStack {
-                            Label("Chủ đề & Ảnh nền của máy", systemImage: "paintpalette.fill")
+                            Label("Chủ đề, Kính lỏng & Ảnh nền", systemImage: "paintpalette.fill")
                             Spacer()
                             Text(viewModel.preferences.theme.useCustomPhotoBackground ? "Ảnh của máy" : "\(viewModel.preferences.theme.preset.iconEmoji) \(viewModel.preferences.theme.preset.title)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
+
+                    Picker("Chế độ Sáng / Tối", selection: Binding(
+                        get: { viewModel.preferences.theme.appearanceMode },
+                        set: { mode in viewModel.updatePreferences { $0.theme.appearanceMode = mode } }
+                    )) {
+                        ForEach(AppAppearanceMode.allCases) { mode in
+                            Label(mode.title, systemImage: mode.iconName).tag(mode)
+                        }
+                    }
+
+                    Toggle("Hiệu ứng Kính lỏng (Glass iOS 27)", isOn: Binding(
+                        get: { viewModel.preferences.theme.enableLiquidGlass },
+                        set: { v in viewModel.updatePreferences { $0.theme.enableLiquidGlass = v } }
+                    ))
+                    .tint(viewModel.preferences.theme.preset.accentColor)
                 }
 
                 Section("Phản hồi rung, âm thanh & Chống trì hoãn") {

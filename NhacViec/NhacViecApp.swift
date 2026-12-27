@@ -87,6 +87,7 @@ struct NhacViecApp: App {
                 MainTabView()
                     .environmentObject(viewModel)
                     .environment(\.locale, Locale(identifier: "vi_VN"))
+                    .preferredColorScheme(viewModel.preferences.theme.appearanceMode.colorScheme)
                     .onAppear {
                         appDelegate.onDeepLink = { url in
                             viewModel.handleDeepLink(url)
@@ -107,8 +108,7 @@ struct NhacViecApp: App {
                             viewModel.reloadFromStore()
                             NotificationManager.shared.refreshAuthorizationStatus()
                             if AppGroupStore.shared.consumePendingVoiceCapture() {
-                                viewModel.quickCaptureInitialMode = .nlpVoice
-                                viewModel.isShowingQuickCaptureSheet = true
+                                viewModel.openInstantVoiceReminder()
                             }
                         }
                     }
