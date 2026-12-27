@@ -12,11 +12,17 @@ struct HomeDashboardView: View {
     @State private var selectedPreset: QuickDeadlinePreset? = nil
     @State private var isCustomDateEnabled: Bool = false
     @State private var customDueDate: Date = Date().addingTimeInterval(3600)
+    @State private var noteSearchText: String = ""
+    @State private var showPinnedNotesOnly: Bool = false
     @FocusState private var isComposerFocused: Bool
 
     private var theme: ThemeConfiguration { viewModel.preferences.theme }
     private var accent: Color { theme.preset.accentColor }
     private var lightHeader: Bool { theme.usesLightHeaderText(for: colorScheme) }
+    private let noteGridColumns = [
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12)
+    ]
 
     private var effectiveScheduledDate: Date? {
         if isCustomDateEnabled { return customDueDate }
@@ -29,37 +35,29 @@ struct HomeDashboardView: View {
                 ThemedBackgroundView(config: theme, customImage: viewModel.customBackgroundImage)
 
                 ScrollView {
-                    VStack(spacing: theme.compactDensity ? 12 : 16) {
+                    VStack(spacing: theme.compactDensity ? 12 : 15) {
                         // Single-line header: Nhắc Việc cho Lê Tiến Dũng + "+ Tạo nhắc việc"
                         headerBar
 
-                        // Quick Utility Strip: Chủ đề & Kính, Sáng/Tối, Quét hóa đơn, Chế độ Tập trung, Đang mệt
+                        // Unified 3-part switcher inside "Nhắc việc LTD" (Tổng quan | Lịch & Việc | Ghi chú)
+                        Picker("Phân mục", selection: $viewModel.selectedHomeSection) {
+                            ForEach(HomeSection.allCases) { sec in
+                                Text(sec.rawValue).tag(sec)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+
+                        // Quick Utility Strip: Kính & Chủ đề, Sáng/Tối, Quét hóa đơn, Tập trung, Đang mệt
                         quickToolsStrip
 
-                        // Dedicated Instant Voice Quick Reminder Button
-                        voiceQuickReminderBar
-
-                        // 1. Instant Quick Note Composer right on the Home Screen
-                        quickNoteComposerCard
-
-                        // 2. Nearest Deadline Hero Card
-                        if let urgentTask = viewModel.nextUrgentDeadline {
-                            nextDeadlineCard(task: urgentTask)
+                        switch viewModel.selectedHomeSection {
+                        case .overview:
+                            overviewContent
+                        case .calendarTasks:
+                            calendarAndTasksContent
+                        case .notes:
+                            stickyNotesBoardContent
                         }
-
-                        // 3. Monthly Calendar with Red Dots for Scheduled Reminders
-                        MonthlyCalendarCard(compactMode: true)
-
-                        // 4. Milestone Countdown Preview (if any)
-                        if let milestone = viewModel.milestoneTasks.first {
-                            milestonePreviewCard(milestone)
-                        }
-
-                        // 5. Today's Tasks & Deadlines
-                        todayTasksSection
-
-                        // 6. Pinned Sticky Notes preview
-                        pinnedNotesSection
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
@@ -644,7 +642,11 @@ struct HomeDashboardView: View {
                     .font(.headline)
                     .foregroundStyle(lightHeader ? .white : .primary)
                 Spacer()
-                Button("Xem tất cả") { viewModel.selectedTab = 1 }
+                Button("Xem tất cả") {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        viewModel.selectedHomeSection = .calendarTasks
+                    }
+                }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(lightHeader ? .white.opacity(0.92) : accent)
             }
@@ -684,7 +686,11 @@ struct HomeDashboardView: View {
                     .font(.headline)
                     .foregroundStyle(lightHeader ? .white : .primary)
                 Spacer()
-                Button("Quản lý") { viewModel.selectedTab = 2 }
+                Button("Quản lý") {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        viewModel.selectedHomeSection = .notes
+                    }
+                }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(lightHeader ? .white.opacity(0.92) : accent)
             }
@@ -732,6 +738,273 @@ struct HomeDashboardView: View {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // MARK: - Unified Sub-View 1: Tổng quan
+
+    @ViewBuilder
+    private var overviewContent: some View {
+        voiceQuickReminderBar
+        quickNoteComposerCard
+
+        if let urgentTask = viewModel.nextUrgentDeadline {
+            nextDeadlineCard(task: urgentTask)
+        }
+
+        MonthlyCalendarCard(compactMode: true)
+
+        if let milestone = viewModel.milestoneTasks.first {
+            milestonePreviewCard(milestone)
+        }
+
+        todayTasksSection
+        pinnedNotesSection
+    }
+
+    // MARK: - Unified Sub-View 2: Lịch & Việc
+
+    @ViewBuilder
+    private var calendarAndTasksContent: some View {
+        MonthlyCalendarCard(compactMode: false)
+
+        // Search box
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField("Tìm công việc, nhãn phân loại...", text: $viewModel.searchQuery)
+                .font(.subheadline)
+            if !viewModel.searchQuery.isEmpty {
+                Button {
+                    viewModel.searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .themedCard(theme)
+
+        // Status filter pills
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(TaskFilter.allCases) { filter in
+                    let selected = viewModel.taskFilter == filter
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            viewModel.taskFilter = filter
+                        }
+                    } label: {
+                        Text(filter.rawValue)
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .liquidGlassPill(theme, isActive: selected)
+                            .foregroundStyle(selected ? .white : .primary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+
+        // Energy filter pills
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Button {
+                    viewModel.selectedEnergyFilter = nil
+                    viewModel.isTiredMode = false
+                } label: {
+                    Text("Mọi năng lượng")
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .liquidGlassPill(theme, isActive: viewModel.selectedEnergyFilter == nil && !viewModel.isTiredMode)
+                        .foregroundStyle(viewModel.selectedEnergyFilter == nil && !viewModel.isTiredMode ? .white : .primary)
+                }
+                .buttonStyle(.plain)
+
+                ForEach(EnergyLevel.allCases) { level in
+                    let active = viewModel.selectedEnergyFilter == level
+                    Button {
+                        viewModel.isTiredMode = false
+                        viewModel.selectedEnergyFilter = active ? nil : level
+                    } label: {
+                        Label(level.title, systemImage: level.iconName)
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(active ? level.color : Color.clear, in: Capsule())
+                            .liquidGlassPill(theme, isActive: false)
+                            .foregroundStyle(active ? .white : level.color)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+
+        if viewModel.filteredTasks.isEmpty {
+            VStack(spacing: 8) {
+                Image(systemName: "bell.slash")
+                    .font(.title)
+                    .foregroundStyle(.secondary)
+                Text("Không có nhắc việc trong mục này")
+                    .font(.subheadline.weight(.bold))
+                Text("Chạm \"+ Tạo nhắc việc\" hoặc nút Micro để thêm mới.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(24)
+            .themedCard(theme)
+        } else {
+            VStack(spacing: 9) {
+                ForEach(viewModel.filteredTasks) { task in
+                    TaskRowCard(task: task)
+                }
+            }
+        }
+    }
+
+    // MARK: - Unified Sub-View 3: Ghi chú
+
+    private var displayedBoardNotes: [StickyNote] {
+        let base = showPinnedNotesOnly ? viewModel.notes.filter(\.isPinnedToWidget) : viewModel.notes
+        let q = noteSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filtered = q.isEmpty ? base : base.filter {
+            $0.title.lowercased().contains(q) || $0.content.lowercased().contains(q)
+        }
+        return filtered.sorted {
+            if $0.isPinnedToWidget != $1.isPinnedToWidget { return $0.isPinnedToWidget }
+            if $0.pinOrder != $1.pinOrder { return $0.pinOrder < $1.pinOrder }
+            return $0.updatedAt > $1.updatedAt
+        }
+    }
+
+    @ViewBuilder
+    private var stickyNotesBoardContent: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("Tìm ghi chú...", text: $noteSearchText)
+                    .font(.subheadline)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .themedCard(theme)
+
+            Button {
+                viewModel.isShowingQuickNoteSheet = true
+            } label: {
+                Label("Ghi chú", systemImage: "plus")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+
+        Picker("Lọc ghi chú", selection: $showPinnedNotesOnly) {
+            Text("Tất cả (\(viewModel.notes.count))").tag(false)
+            Text("Đang ghim (\(viewModel.pinnedNotes.count))").tag(true)
+        }
+        .pickerStyle(.segmented)
+
+        if displayedBoardNotes.isEmpty {
+            VStack(spacing: 8) {
+                Image(systemName: "note.text.badge.plus")
+                    .font(.title)
+                    .foregroundStyle(.secondary)
+                Text("Chưa có ghi chú")
+                    .font(.subheadline.weight(.bold))
+                Text("Tạo ghi chú dính màu để ghim lên màn hình chính.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(24)
+            .themedCard(theme)
+        } else {
+            LazyVGrid(columns: noteGridColumns, spacing: 12) {
+                ForEach(displayedBoardNotes) { note in
+                    boardStickyCard(note)
+                }
+            }
+        }
+    }
+
+    private func boardStickyCard(_ note: StickyNote) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top) {
+                Text(note.displayTitle)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(note.color.inkColor)
+                    .lineLimit(2)
+
+                Spacer(minLength: 4)
+
+                Button {
+                    viewModel.togglePinNote(note)
+                } label: {
+                    Image(systemName: note.isPinnedToWidget ? "pin.fill" : "pin")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(note.isPinnedToWidget ? note.color.accentColor : note.color.inkColor.opacity(0.4))
+                        .padding(6)
+                        .background(Color.white.opacity(0.65), in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            Text(note.content)
+                .font(.caption)
+                .foregroundStyle(note.color.inkColor.opacity(0.85))
+                .lineLimit(6)
+                .multilineTextAlignment(.leading)
+
+            Spacer(minLength: 4)
+
+            HStack {
+                Text(note.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption2)
+                    .foregroundStyle(note.color.accentColor)
+                Spacer()
+                if note.linkedTaskId != nil {
+                    Image(systemName: "bell.fill")
+                        .font(.caption2)
+                        .foregroundStyle(note.color.accentColor)
+                }
+            }
+        }
+        .padding(14)
+        .frame(minHeight: 152, alignment: .topLeading)
+        .background(note.color.backgroundColor.opacity(theme.cardOpacity), in: RoundedRectangle(cornerRadius: theme.cardCornerRadius, style: .continuous))
+        .shadow(color: .black.opacity(0.06), radius: 6, y: 3)
+        .onTapGesture {
+            viewModel.editingNote = note
+        }
+        .contextMenu {
+            Button {
+                viewModel.togglePinNote(note)
+            } label: {
+                Label(note.isPinnedToWidget ? "Bỏ ghim màn hình chính" : "Ghim lên màn hình chính", systemImage: note.isPinnedToWidget ? "pin.slash" : "pin.fill")
+            }
+
+            Button {
+                viewModel.convertNoteToTask(note)
+            } label: {
+                Label("Chuyển thành nhắc việc có chuông", systemImage: "bell.badge.plus")
+            }
+
+            Button(role: .destructive) {
+                viewModel.deleteNote(note)
+            } label: {
+                Label("Xóa ghi chú", systemImage: "trash")
             }
         }
     }

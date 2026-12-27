@@ -65,6 +65,14 @@ struct PlanFocusCheckIn: Identifiable, Equatable {
     let stepTitle: String
 }
 
+enum HomeSection: String, CaseIterable, Identifiable {
+    case overview = "Tổng quan"
+    case calendarTasks = "Lịch & Việc"
+    case notes = "Ghi chú"
+
+    var id: String { rawValue }
+}
+
 @MainActor
 final class AppViewModel: ObservableObject {
     @Published var tasks: [ReminderTask] = []
@@ -75,7 +83,9 @@ final class AppViewModel: ObservableObject {
     @Published var preferences: AppPreferences = AppPreferences()
     @Published var customBackgroundImage: UIImage? = nil
 
+    /// 0 = Nhắc việc LTD, 1 = Kế hoạch, 2 = Cài đặt
     @Published var selectedTab: Int = 0
+    @Published var selectedHomeSection: HomeSection = .overview
     @Published var taskFilter: TaskFilter = .active
     @Published var searchQuery: String = ""
     @Published var isTiredMode: Bool = false
@@ -931,34 +941,40 @@ final class AppViewModel: ObservableObject {
         switch link {
         case .quickNote:
             selectedTab = 0
+            selectedHomeSection = .overview
             isShowingQuickNoteSheet = true
         case .quickTask:
-            selectedTab = 1
-            isCreatingNewTask = true
+            selectedTab = 0
+            selectedHomeSection = .calendarTasks
+            openNewTaskSheet()
         case .voiceCapture:
             selectedTab = 0
             openInstantVoiceReminder()
         case .note(let id):
-            selectedTab = 2
+            selectedTab = 0
+            selectedHomeSection = .notes
             if let note = notes.first(where: { $0.id == id }) {
                 editingNote = note
             } else {
                 isShowingQuickNoteSheet = true
             }
         case .task(let id):
-            selectedTab = 1
+            selectedTab = 0
+            selectedHomeSection = .calendarTasks
             if let task = tasks.first(where: { $0.id == id }) {
                 editingTask = task
             }
         case .microStart(let id):
             selectedTab = 0
+            selectedHomeSection = .overview
             if let task = tasks.first(where: { $0.id == id }) {
                 startTwoMinuteMicroStart(for: task)
             }
         case .sharedList:
-            selectedTab = 3
+            selectedTab = 1
         case .sharedCapture(let sharedURL, let title):
             selectedTab = 0
+            selectedHomeSection = .overview
             let task = ReminderTask(
                 title: title.isEmpty ? "Xem lại liên kết đã chia sẻ" : title,
                 notes: sharedURL,
@@ -972,9 +988,9 @@ final class AppViewModel: ObservableObject {
             )
             upsertTask(task)
         case .planTab:
-            selectedTab = 3
+            selectedTab = 1
         case .planFocus(let planID, let stepID):
-            selectedTab = 3
+            selectedTab = 1
             if let plan = plans.first(where: { $0.id == planID }),
                let step = plan.allSteps.first(where: { $0.id == stepID }) {
                 startPlanFocusSession(plan: plan, step: step)

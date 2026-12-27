@@ -21,34 +21,22 @@ struct MainTabView: View {
                 TabView(selection: $viewModel.selectedTab) {
                     HomeDashboardView()
                         .tabItem {
-                            Label("Trang chủ", systemImage: "house.fill")
-                        }
-                        .tag(0)
-
-                    TasksView()
-                        .tabItem {
-                            Label("Nhắc việc", systemImage: "bell.badge.fill")
+                            Label("Nhắc việc LTD", systemImage: "bell.badge.fill")
                         }
                         .badge(viewModel.todayTasks.count)
-                        .tag(1)
-
-                    StickyNotesView()
-                        .tabItem {
-                            Label("Ghi chú", systemImage: "note.text")
-                        }
-                        .tag(2)
+                        .tag(0)
 
                     PlansView()
                         .tabItem {
                             Label("Kế hoạch", systemImage: "map.fill")
                         }
-                        .tag(3)
+                        .tag(1)
 
                     SettingsView()
                         .tabItem {
                             Label("Cài đặt", systemImage: "gearshape.fill")
                         }
-                        .tag(4)
+                        .tag(2)
                 }
                 .tint(accent)
             }
