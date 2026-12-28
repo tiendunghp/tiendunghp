@@ -63,6 +63,24 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Pre-warm iPhone Simulator (background)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
+        run: |
+          SIM_ID=$(xcrun simctl list devices available iPhone --json | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin).get('devices', {})
+          for runtime in sorted(data.keys(), reverse=True):
+              for dev in data[runtime]:
+                  if dev.get('isAvailable') and 'iPhone' in dev.get('name', ''):
+                      print(dev['udid'])
+                      sys.exit(0)
+          ")
+          if [ -n "$SIM_ID" ]; then
+            echo "SIM_ID=$SIM_ID" >> "$GITHUB_ENV"
+            echo "Pre-booting iPhone Simulator in background: $SIM_ID"
+            xcrun simctl boot "$SIM_ID" >/dev/null 2>&1 || true
+          fi
+
       - name: Build iOS Device App (Release arm64, unsigned for sideloading)
         run: |
           xcodebuild build \
@@ -112,9 +130,10 @@ jobs:
 
       - name: Run Unit Tests on iPhone Simulator
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
-          SIM_ID=$(xcrun simctl list devices available iPhone --json | python3 -c "
+          if [ -z "${SIM_ID:-}" ]; then
+            SIM_ID=$(xcrun simctl list devices available iPhone --json | python3 -c "
           import json, sys
           data = json.load(sys.stdin).get('devices', {})
           for runtime in sorted(data.keys(), reverse=True):
@@ -123,10 +142,13 @@ jobs:
                       print(dev['udid'])
                       sys.exit(0)
           ")
+          fi
           if [ -z "$SIM_ID" ]; then
             echo "[INFO] No preinstalled iPhone Simulator runtime available on runner; skipping simulator tests."
             exit 0
           fi
+          echo "Waiting for pre-warmed Simulator ID: $SIM_ID"
+          xcrun simctl bootstatus "$SIM_ID" -b
           echo "Running NhacViecTests on Simulator ID: $SIM_ID"
           xcodebuild test \
             -project NhacViec.xcodeproj \
@@ -135,6 +157,7 @@ jobs:
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
             -maximum-test-execution-time-allowance 60 \
+            ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO
 
