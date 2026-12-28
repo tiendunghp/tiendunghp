@@ -22,9 +22,8 @@ struct DeadlineCountdownProvider: TimelineProvider {
     }
 
     private func loadEntry() -> DeadlineCountdownEntry {
-        AppGroupStore.shared.seedIfNeeded()
         let next = AppGroupStore.shared.loadTasks()
-            .filter { !$0.isCompleted }
+            .filter { !$0.isCompleted && !$0.isSomeday }
             .sorted { $0.dueDate < $1.dueDate }
             .first
         return DeadlineCountdownEntry(date: Date(), nextTask: next)

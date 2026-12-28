@@ -256,6 +256,20 @@ struct TaskRowCard: View {
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(.purple)
                         }
+
+                        Spacer(minLength: 4)
+
+                        Button(role: .destructive) {
+                            viewModel.deleteTask(task)
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.caption)
+                                .foregroundStyle(.red.opacity(0.75))
+                                .padding(5)
+                                .background(Color.red.opacity(0.10), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Loại bỏ công việc này")
                     }
                 }
             }
@@ -308,6 +322,12 @@ struct TaskRowCard: View {
                         Label("Cất vào Hộp Chờ & Ủ ý tưởng", systemImage: "tray.and.arrow.down")
                     }
                 }
+            }
+
+            Button(role: .destructive) {
+                viewModel.deleteTask(task)
+            } label: {
+                Label("Loại bỏ công việc này", systemImage: "trash")
             }
         }
     }

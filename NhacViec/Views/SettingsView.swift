@@ -135,29 +135,65 @@ struct SettingsView: View {
                     .tint(viewModel.preferences.theme.preset.accentColor)
                 }
 
-                Section("Nút Tác vụ & Tiện ích màn hình chính") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        guideStep(number: "1", text: "Nhấn giữ màn hình chính → chạm (+) → tìm \"Nhắc Việc\" để thêm tiện ích: Nhắc việc (Nhỏ/Vừa/Lớn), Ghi chú dính màu, Thanh tiến độ Kế hoạch, Chuỗi chặng Kế hoạch, Đoán việc tiếp theo hoặc Chế độ chờ ngang (StandBy).")
-                        guideStep(number: "2", text: "Gán Nút Tác vụ (Action Button): vào Cài đặt iPhone → Nút Tác vụ → Phím tắt → chọn \"Ghi chú giọng nói trên Nhắc Việc\".")
-                        guideStep(number: "3", text: "Gắn Chế độ Tập trung: vào Cài đặt iPhone → Tập trung → Chọn Làm việc hoặc Cá nhân → Bộ lọc Tập trung → chọn \"Nhắc Việc\".")
+                Section("Chuông báo, Nút Tác vụ & Tiện ích") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        guideStep(
+                            number: "1",
+                            title: "Ghim Widget lên Màn hình chính (Home Screen)",
+                            text: "Nhấn giữ vùng trống trên Màn hình chính → chạm (+) hoặc Sửa → Thêm tiện ích → tìm \"Nhắc Việc\" → chọn \"Lịch & Nhắc việc\" (Nhỏ/Vừa/Lớn có chấm đỏ lịch tuần), \"Ghi chú dính màu\", \"Thanh tiến độ Kế hoạch\" hoặc \"Chuỗi chặng\" → bấm Thêm tiện ích."
+                        )
+                        Divider()
+                        guideStep(
+                            number: "2",
+                            title: "Ghim Widget lên Màn hình khóa (Lock Screen)",
+                            text: "Mở khóa Face ID tại Màn hình khóa → nhấn giữ màn hình → bấm Tùy chỉnh → chọn Màn hình khóa → chạm khung tiện ích ngay dưới đồng hồ (hoặc dòng ngày trên đồng hồ) → tìm \"Nhắc Việc\" → chọn \"Lịch & Nhắc việc\" hoặc \"Đếm ngược hạn chót\" → bấm Xong."
+                        )
+                        Divider()
+                        guideStep(
+                            number: "3",
+                            title: "Gán Nút Tác vụ (Action Button)",
+                            text: "Vào Cài đặt iPhone → Nút Tác vụ → Phím tắt → chọn \"Ghi chú giọng nói trên Nhắc Việc\" để đọc nhanh công việc mọi lúc."
+                        )
+                        Divider()
+                        guideStep(
+                            number: "4",
+                            title: "Gắn Chế độ Tập trung (Focus Mode)",
+                            text: "Vào Cài đặt iPhone → Tập trung → chọn Làm việc hoặc Cá nhân → Bộ lọc Tập trung → chọn \"Nhắc Việc\" để Widget tự lọc đúng nhóm việc."
+                        )
                     }
                     .padding(.vertical, 4)
+
+                    Button {
+                        AppGroupStore.shared.reloadWidgets()
+                        viewModel.bannerMessage = "Đã đồng bộ lại toàn bộ Widget Màn hình chính & Màn hình khóa!"
+                        FeedbackService.shared.gentleTap()
+                    } label: {
+                        Label("Đồng bộ ngay tất cả Widget", systemImage: "arrow.triangle.2.circlepath.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(viewModel.preferences.theme.preset.accentColor)
+                    }
                 }
             }
             .navigationTitle("Cài đặt")
         }
     }
 
-    private func guideStep(number: String, text: String) -> some View {
+    private func guideStep(number: String, title: String, text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Text(number)
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.white)
-                .frame(width: 20, height: 20)
+                .frame(width: 22, height: 22)
                 .background(viewModel.preferences.theme.preset.accentColor, in: Circle())
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.primary)
+                Text(text)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

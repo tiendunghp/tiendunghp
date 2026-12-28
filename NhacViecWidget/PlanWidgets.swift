@@ -25,7 +25,6 @@ struct PlanWidgetProvider: TimelineProvider {
     }
 
     private func loadEntry() -> PlanWidgetEntry {
-        AppGroupStore.shared.seedIfNeeded()
         let prefs = AppGroupStore.shared.loadPreferences()
         let plan = AppGroupStore.shared.priorityPlan()
         return PlanWidgetEntry(date: Date(), plan: plan, accentColor: prefs.theme.preset.accentColor)

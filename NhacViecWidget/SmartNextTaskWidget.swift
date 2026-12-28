@@ -30,7 +30,6 @@ struct SmartNextProvider: TimelineProvider {
     }
 
     private func loadEntry(for date: Date) -> SmartNextEntry {
-        AppGroupStore.shared.seedIfNeeded()
         let prefs = AppGroupStore.shared.loadPreferences()
         let active = AppGroupStore.shared.loadTasks().filter { !$0.isCompleted && !$0.isSomeday }
         let hour = Calendar.current.component(.hour, from: date)
@@ -229,7 +228,6 @@ struct MilestoneProvider: TimelineProvider {
     }
 
     private func loadEntry() -> MilestoneEntry {
-        AppGroupStore.shared.seedIfNeeded()
         let prefs = AppGroupStore.shared.loadPreferences()
         let m = AppGroupStore.shared.loadTasks()
             .filter { !$0.isCompleted && $0.isMilestone }
@@ -329,7 +327,6 @@ struct SharedListProvider: TimelineProvider {
     }
 
     private func loadEntry() -> SharedListEntry {
-        AppGroupStore.shared.seedIfNeeded()
         let prefs = AppGroupStore.shared.loadPreferences()
         let first = AppGroupStore.shared.loadSharedLists().first
         return SharedListEntry(date: Date(), list: first, accentColor: prefs.theme.preset.accentColor)

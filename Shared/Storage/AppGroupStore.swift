@@ -85,38 +85,52 @@ final class AppGroupStore {
     private var sharedListsURL: URL { baseDirectory.appendingPathComponent("shared_lists.json") }
     private var productivityURL: URL { baseDirectory.appendingPathComponent("productivity.json") }
     private var plansURL: URL { baseDirectory.appendingPathComponent("action_plans.json") }
+    private var recentSuggestionsURL: URL { baseDirectory.appendingPathComponent("recent_ltd_suggestions.json") }
     var customBackgroundPhotoURL: URL { baseDirectory.appendingPathComponent("custom_background.jpg") }
-    private let plansSeededFlagKey = "did_seed_action_plans_v3"
 
-    // MARK: - Seed initial sample data on first run
+    // MARK: - Clean-Slate Setup (No auto-generated tasks/notes/plans)
 
+    /// Intentionally does not auto-generate sample notes, tasks, or plans so the user sets up everything from scratch.
     func seedIfNeeded() {
-        var didChange = false
-        if !defaults.bool(forKey: seededFlagKey) {
-            if !FileManager.default.fileExists(atPath: tasksURL.path) {
-                saveTasks(Self.sampleTasks(), reloadWidgets: false)
+        // Ensure storage directory exists without fabricating sample user entries.
+        try? FileManager.default.createDirectory(at: baseDirectory, withIntermediateDirectories: true)
+    }
+
+    // MARK: - Saved LTD Voice / Text Suggestions
+
+    func loadRecentSuggestions() -> [String] {
+        queue.sync {
+            guard let data = try? Data(contentsOf: recentSuggestionsURL),
+                  let items = try? decoder.decode([String].self, from: data) else {
+                return []
             }
-            if !FileManager.default.fileExists(atPath: notesURL.path) {
-                saveNotes(Self.sampleNotes(), reloadWidgets: false)
-            }
-            if !FileManager.default.fileExists(atPath: sharedListsURL.path) {
-                saveSharedLists(Self.sampleSharedLists(), reloadWidgets: false)
-            }
-            if !FileManager.default.fileExists(atPath: productivityURL.path) {
-                saveProductivity(ProductivityData.sampleData())
-            }
-            defaults.set(true, forKey: seededFlagKey)
-            didChange = true
+            return items
         }
-        if !defaults.bool(forKey: plansSeededFlagKey) {
-            if !FileManager.default.fileExists(atPath: plansURL.path) {
-                savePlans(ActionPlan.samplePlans(), reloadWidgets: false)
-            }
-            defaults.set(true, forKey: plansSeededFlagKey)
-            didChange = true
+    }
+
+    func addRecentSuggestion(_ rawText: String) {
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var items = loadRecentSuggestions()
+        items.removeAll { $0.caseInsensitiveCompare(trimmed) == .orderedSame }
+        items.insert(trimmed, at: 0)
+        if items.count > 12 {
+            items = Array(items.prefix(12))
         }
-        if didChange {
-            reloadWidgets()
+        queue.sync {
+            if let data = try? encoder.encode(items) {
+                try? data.write(to: recentSuggestionsURL, options: [.atomic])
+            }
+        }
+    }
+
+    func removeRecentSuggestion(_ text: String) {
+        var items = loadRecentSuggestions()
+        items.removeAll { $0.caseInsensitiveCompare(text) == .orderedSame }
+        queue.sync {
+            if let data = try? encoder.encode(items) {
+                try? data.write(to: recentSuggestionsURL, options: [.atomic])
+            }
         }
     }
 
@@ -457,7 +471,7 @@ final class AppGroupStore {
         queue.sync {
             guard let data = try? Data(contentsOf: productivityURL),
                   let prod = try? decoder.decode(ProductivityData.self, from: data) else {
-                return ProductivityData.sampleData()
+                return ProductivityData()
             }
             return prod
         }

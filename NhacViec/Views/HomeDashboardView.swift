@@ -39,7 +39,7 @@ struct HomeDashboardView: View {
                         // Single-line header: Nhắc Việc cho Lê Tiến Dũng + "+ Tạo nhắc việc"
                         headerBar
 
-                        // Unified 3-part switcher inside "Nhắc việc LTD" (Tổng quan | Lịch & Việc | Ghi chú)
+                        // Unified 3-part switcher inside "Nhắc việc LTD" (Tổng quan | Công việc | Ghi chú)
                         Picker("Phân mục", selection: $viewModel.selectedHomeSection) {
                             ForEach(HomeSection.allCases) { sec in
                                 Text(sec.rawValue).tag(sec)
@@ -166,10 +166,11 @@ struct HomeDashboardView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Nhắc việc nhanh bằng giọng nói")
-                        .font(.subheadline.weight(.bold))
+                    Text("Nhắc việc nhanh bằng giọng nói & Nhập liệu tiếng Việt (LTD)")
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(.primary)
-                    Text("Chạm & nói: \"Gọi cho mẹ 8h tối mai\" → tự đặt hạn & chuông")
+                        .lineLimit(2)
+                    Text(viewModel.recentSuggestions.isEmpty ? "Chạm & nói tự nhiên → tự tách ngày giờ & lưu gợi ý" : "Đã lưu \(viewModel.recentSuggestions.count) gợi ý trước đó • chạm để nói/chọn ngay")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -749,27 +750,30 @@ struct HomeDashboardView: View {
         voiceQuickReminderBar
         quickNoteComposerCard
 
+        // 1. Hạn chót gần nhất (chỉ hiển thị dựa trên công việc người dùng đã tạo)
         if let urgentTask = viewModel.nextUrgentDeadline {
             nextDeadlineCard(task: urgentTask)
         }
 
-        MonthlyCalendarCard(compactMode: true)
+        // 2. Công việc cần làm lên TRÊN trước
+        todayTasksSection
 
         if let milestone = viewModel.milestoneTasks.first {
             milestonePreviewCard(milestone)
         }
 
-        todayTasksSection
+        // 3. Sau đó mới đến Lịch tháng có chấm đỏ
+        MonthlyCalendarCard(compactMode: true)
+
+        // 4. Ghi chú đang ghim (nếu người dùng đã tạo)
         pinnedNotesSection
     }
 
-    // MARK: - Unified Sub-View 2: Lịch & Việc
+    // MARK: - Unified Sub-View 2: Công việc (Danh sách công việc lên trên, Lịch tháng ở dưới)
 
     @ViewBuilder
     private var calendarAndTasksContent: some View {
-        MonthlyCalendarCard(compactMode: false)
-
-        // Search box
+        // Search box + Clear Completed action
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
@@ -846,12 +850,37 @@ struct HomeDashboardView: View {
             }
         }
 
+        // Quick bulk cleanup bar for completed tasks
+        if viewModel.completedTasksCount > 0 {
+            HStack {
+                Label("Có \(viewModel.completedTasksCount) việc đã hoàn thành", systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.green)
+                Spacer()
+                Button(role: .destructive) {
+                    viewModel.clearCompletedTasks()
+                } label: {
+                    Label("Loại bỏ việc đã xong", systemImage: "trash")
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.red.opacity(0.14), in: Capsule())
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .themedCard(theme)
+        }
+
+        // 1. Công việc cần làm hiển thị TRÊN CÙNG
         if viewModel.filteredTasks.isEmpty {
             VStack(spacing: 8) {
                 Image(systemName: "bell.slash")
                     .font(.title)
                     .foregroundStyle(.secondary)
-                Text("Không có nhắc việc trong mục này")
+                Text("Chưa có công việc nào trong mục này")
                     .font(.subheadline.weight(.bold))
                 Text("Chạm \"+ Tạo nhắc việc\" hoặc nút Micro để thêm mới.")
                     .font(.caption)
@@ -867,6 +896,9 @@ struct HomeDashboardView: View {
                 }
             }
         }
+
+        // 2. Lịch tháng có chấm đỏ hiển thị Ở DƯỚI danh sách công việc
+        MonthlyCalendarCard(compactMode: false)
     }
 
     // MARK: - Unified Sub-View 3: Ghi chú

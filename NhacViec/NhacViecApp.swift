@@ -107,9 +107,12 @@ struct NhacViecApp: App {
                         if newPhase == .active {
                             viewModel.reloadFromStore()
                             NotificationManager.shared.refreshAuthorizationStatus()
+                            AppGroupStore.shared.reloadWidgets()
                             if AppGroupStore.shared.consumePendingVoiceCapture() {
                                 viewModel.openInstantVoiceReminder()
                             }
+                        } else if newPhase == .inactive || newPhase == .background {
+                            AppGroupStore.shared.reloadWidgets()
                         }
                     }
             }

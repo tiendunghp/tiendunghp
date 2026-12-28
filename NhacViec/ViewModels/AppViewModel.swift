@@ -67,7 +67,7 @@ struct PlanFocusCheckIn: Identifiable, Equatable {
 
 enum HomeSection: String, CaseIterable, Identifiable {
     case overview = "Tổng quan"
-    case calendarTasks = "Lịch & Việc"
+    case calendarTasks = "Công việc"
     case notes = "Ghi chú"
 
     var id: String { rawValue }
@@ -79,6 +79,7 @@ final class AppViewModel: ObservableObject {
     @Published var notes: [StickyNote] = []
     @Published var plans: [ActionPlan] = []
     @Published var sharedLists: [SharedList] = []
+    @Published var recentSuggestions: [String] = []
     @Published var productivity: ProductivityData = ProductivityData()
     @Published var preferences: AppPreferences = AppPreferences()
     @Published var customBackgroundImage: UIImage? = nil
@@ -131,6 +132,7 @@ final class AppViewModel: ObservableObject {
         notes = store.loadNotes()
         plans = store.loadPlans()
         sharedLists = store.loadSharedLists()
+        recentSuggestions = store.loadRecentSuggestions()
         productivity = store.loadProductivity()
         preferences = store.loadPreferences()
         if let photoData = store.loadCustomBackgroundPhotoData() {
@@ -291,8 +293,34 @@ final class AppViewModel: ObservableObject {
         showToast(mutable.isSomeday ? "Đã cất vào Hộp Chờ & Ủ ý tưởng" : "Đã lưu nhắc việc và đặt chuông báo")
     }
 
+    var completedTasksCount: Int {
+        tasks.filter(\.isCompleted).count
+    }
+
+    func removeRecentSuggestion(_ text: String) {
+        store.removeRecentSuggestion(text)
+        recentSuggestions = store.loadRecentSuggestions()
+    }
+
+    func clearCompletedTasks() {
+        let completed = tasks.filter(\.isCompleted)
+        guard !completed.isEmpty else { return }
+        for task in completed {
+            NotificationManager.shared.cancelNotifications(for: task.id)
+        }
+        tasks.removeAll(\.isCompleted)
+        store.saveTasks(tasks)
+        FeedbackService.shared.gentleTap()
+        syncLiveActivityIfNeeded()
+        showToast("Đã loại bỏ \(completed.count) công việc đã hoàn thành")
+    }
+
     func createTaskFromNLP(_ text: String) {
-        let parsed = VietnameseNLPParser.parse(text)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        store.addRecentSuggestion(trimmed)
+        recentSuggestions = store.loadRecentSuggestions()
+        let parsed = VietnameseNLPParser.parse(trimmed)
         let newTask = ReminderTask(
             title: parsed.title,
             notes: parsed.attachedURL ?? "",

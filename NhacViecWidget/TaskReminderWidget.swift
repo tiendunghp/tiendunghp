@@ -5,6 +5,7 @@ import AppIntents
 struct TaskReminderEntry: TimelineEntry {
     let date: Date
     let tasks: [ReminderTask]
+    let scheduledDayStarts: Set<Date>
     let completedToday: Int
     let totalToday: Int
     let focusCategory: ContextCategory?
@@ -14,7 +15,17 @@ struct TaskReminderEntry: TimelineEntry {
 struct TaskReminderTimelineProvider: TimelineProvider {
     func placeholder(in context: Context) -> TaskReminderEntry {
         let sample = AppGroupStore.sampleTasks()
-        return TaskReminderEntry(date: Date(), tasks: sample, completedToday: 2, totalToday: 5, focusCategory: nil, accentColor: .indigo)
+        let cal = Calendar.current
+        let dayStarts = Set(sample.map { cal.startOfDay(for: $0.dueDate) })
+        return TaskReminderEntry(
+            date: Date(),
+            tasks: sample,
+            scheduledDayStarts: dayStarts,
+            completedToday: 2,
+            totalToday: 5,
+            focusCategory: nil,
+            accentColor: .indigo
+        )
     }
 
     func getSnapshot(in context: Context, completion: @escaping (TaskReminderEntry) -> Void) {
@@ -28,10 +39,10 @@ struct TaskReminderTimelineProvider: TimelineProvider {
     }
 
     private func loadEntry() -> TaskReminderEntry {
-        AppGroupStore.shared.seedIfNeeded()
         let prefs = AppGroupStore.shared.loadPreferences()
         let all = AppGroupStore.shared.loadTasks()
         let focus = prefs.activeFocusCategory
+        let cal = Calendar.current
 
         let active = all
             .filter { !$0.isCompleted && !$0.isSomeday && (focus == nil || $0.contextCategory == focus) }
@@ -41,17 +52,20 @@ struct TaskReminderTimelineProvider: TimelineProvider {
                 return $0.priority.sortWeight > $1.priority.sortWeight
             }
 
+        let scheduledDays = Set(active.map { cal.startOfDay(for: $0.dueDate) })
+
         let completedToday = all.filter { t in
             guard let c = t.completedAt else { return false }
-            return Calendar.current.isDateInToday(c)
+            return cal.isDateInToday(c)
         }.count
         let dueTodayActive = active.filter { $0.isDueToday || $0.isOverdue }.count
 
         return TaskReminderEntry(
             date: Date(),
             tasks: active,
+            scheduledDayStarts: scheduledDays,
             completedToday: completedToday,
-            totalToday: max(1, completedToday + dueTodayActive),
+            totalToday: completedToday + dueTodayActive,
             focusCategory: focus,
             accentColor: prefs.theme.preset.accentColor
         )
@@ -62,33 +76,58 @@ struct TaskReminderWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: TaskReminderEntry
 
+    private var shortVietnameseDate: String {
+        let cal = Calendar.current
+        let weekdayNames = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"]
+        let wd = cal.component(.weekday, from: entry.date)
+        let day = cal.component(.day, from: entry.date)
+        let month = cal.component(.month, from: entry.date)
+        return "\(weekdayNames[max(0, min(6, wd - 1))]), \(day)/\(month)"
+    }
+
+    private var dayMonthOnly: String {
+        let cal = Calendar.current
+        return "\(cal.component(.day, from: entry.date))/\(cal.component(.month, from: entry.date))"
+    }
+
+    private var todayProgress: Double {
+        guard entry.totalToday > 0 else { return 0 }
+        return min(1.0, Double(entry.completedToday) / Double(entry.totalToday))
+    }
+
     var body: some View {
         switch family {
         case .systemSmall:
-            smallTopFocusView
+            smallCalendarAndFocusView
         case .systemMedium:
-            mediumScheduleView
+            mediumCalendarAndTasksView
         case .systemLarge:
-            largeWeekAndProgressView
+            largeTasksAndCalendarView
         case .accessoryCircular:
-            lockProgressCircle
+            lockCalendarProgressCircle
         case .accessoryRectangular:
-            lockProgressRectangular
+            lockCalendarAndReminderRectangular
+        case .accessoryInline:
+            lockCalendarInline
         default:
-            mediumScheduleView
+            mediumCalendarAndTasksView
         }
     }
 
-    // Small Widget: Top 1 Focus task + interactive circle check button!
-    private var smallTopFocusView: some View {
+    // Small Home Screen Widget: Today's date + Top 1 Focus task + interactive check button
+    private var smallCalendarAndFocusView: some View {
         let top = entry.tasks.first
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Label("TẬP TRUNG SỐ 1", systemImage: "target")
-                    .font(.system(size: 10, weight: .heavy))
-                    .foregroundStyle(entry.accentColor)
+                HStack(spacing: 4) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 10, weight: .bold))
+                    Text(shortVietnameseDate)
+                        .font(.system(size: 10, weight: .heavy))
+                }
+                .foregroundStyle(entry.accentColor)
                 Spacer()
-                Link(destination: DeepLink.quickNote.url) {
+                Link(destination: DeepLink.quickTask.url) {
                     Image(systemName: "plus.circle.fill")
                         .font(.subheadline)
                         .foregroundStyle(entry.accentColor)
@@ -113,9 +152,9 @@ struct TaskReminderWidgetView: View {
                 Spacer(minLength: 0)
 
                 Button(intent: ToggleTaskCompletionIntent(taskID: top.id.uuidString)) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Image(systemName: "circle")
-                            .font(.subheadline.weight(.bold))
+                            .font(.caption.weight(.bold))
                         Text("Đánh dấu xong")
                             .font(.caption2.weight(.bold))
                     }
@@ -127,11 +166,14 @@ struct TaskReminderWidgetView: View {
                 .buttonStyle(.plain)
             } else {
                 Spacer()
-                Image(systemName: "checkmark.seal.fill")
+                Image(systemName: "calendar.badge.checkmark")
                     .font(.title2)
-                    .foregroundStyle(.green)
-                Text("Hoàn thành xuất sắc!")
+                    .foregroundStyle(entry.accentColor)
+                Text("Chưa có nhắc việc")
                     .font(.caption.weight(.bold))
+                Text("Chạm + để tạo mới")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                 Spacer()
             }
         }
@@ -139,15 +181,16 @@ struct TaskReminderWidgetView: View {
         .containerBackground(for: .widget) { Color(.systemBackground) }
     }
 
-    // Medium Widget: 3 scheduled tasks + quick "+" open keyboard button
-    private var mediumScheduleView: some View {
+    // Medium Home Screen Widget: Today Calendar badge + 3 scheduled reminders + quick Voice & Add buttons
+    private var mediumCalendarAndTasksView: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Label(
-                    entry.focusCategory.map { "Tập trung: \($0.title)" } ?? "Nhắc việc (\(entry.tasks.count))",
-                    systemImage: "bell.badge.fill"
-                )
-                .font(.subheadline.weight(.bold))
+                HStack(spacing: 5) {
+                    Image(systemName: "calendar")
+                        .font(.caption.weight(.bold))
+                    Text("\(shortVietnameseDate) • \(entry.tasks.count) việc")
+                        .font(.caption.weight(.heavy))
+                }
                 .foregroundStyle(entry.accentColor)
 
                 Spacer()
@@ -160,7 +203,7 @@ struct TaskReminderWidgetView: View {
                         .foregroundStyle(entry.accentColor)
                 }
 
-                Link(destination: DeepLink.quickNote.url) {
+                Link(destination: DeepLink.quickTask.url) {
                     HStack(spacing: 3) {
                         Image(systemName: "plus")
                         Text("Thêm")
@@ -175,11 +218,13 @@ struct TaskReminderWidgetView: View {
 
             if entry.tasks.isEmpty {
                 VStack(spacing: 4) {
-                    Image(systemName: "checkmark.seal.fill")
+                    Image(systemName: "calendar.badge.plus")
                         .font(.title2)
-                        .foregroundStyle(.green)
-                    Text("Hoàn thành hết công việc!")
-                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(entry.accentColor)
+                    Text("Chưa có công việc nào")
+                        .font(.caption.weight(.bold))
+                    Text("Chạm \"+ Thêm\" hoặc Micro để tạo nhắc việc")
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -196,45 +241,62 @@ struct TaskReminderWidgetView: View {
         .containerBackground(for: .widget) { Color(.systemBackground) }
     }
 
-    // Large Widget: 7-day mini week calendar + daily circular progress + task list
-    private var largeWeekAndProgressView: some View {
-        let progress = min(1.0, Double(entry.completedToday) / Double(max(1, entry.totalToday)))
-        return VStack(alignment: .leading, spacing: 10) {
+    // Large Home Screen Widget: Tasks ON TOP + 7-day Calendar Strip with red dots BELOW + progress ring
+    private var largeTasksAndCalendarView: some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Nhắc Việc cho Lê Tiến Dũng")
+                    Text("Lịch & Nhắc việc • \(shortVietnameseDate)")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(entry.accentColor)
-                    Text("Tiến độ hôm nay: \(entry.completedToday)/\(entry.totalToday) việc")
+                    Text(entry.totalToday > 0 ? "Hôm nay: \(entry.completedToday)/\(entry.totalToday) việc" : "Hôm nay chưa có việc đến hạn")
                         .font(.subheadline.weight(.bold))
+                        .lineLimit(1)
                 }
                 Spacer()
                 ZStack {
                     Circle().stroke(Color.gray.opacity(0.2), lineWidth: 5)
                     Circle()
-                        .trim(from: 0, to: progress)
+                        .trim(from: 0, to: todayProgress)
                         .stroke(entry.accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                    Text("\(Int(progress * 100))%")
+                    Text("\(Int(todayProgress * 100))%")
                         .font(.system(size: 10, weight: .bold).monospacedDigit())
                 }
                 .frame(width: 40, height: 40)
             }
 
-            // Mini 7-day calendar strip
-            miniWeekStrip
-
-            VStack(spacing: 6) {
-                ForEach(entry.tasks.prefix(4)) { task in
-                    taskRow(task)
+            // Công việc hiển thị LÊN TRÊN
+            if entry.tasks.isEmpty {
+                VStack(spacing: 5) {
+                    Image(systemName: "checklist")
+                        .font(.title3)
+                        .foregroundStyle(entry.accentColor)
+                    Text("Chưa có công việc cần làm")
+                        .font(.caption.weight(.semibold))
+                    Text("Tạo nhắc việc để tự động đồng bộ lên lịch bên dưới.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(entry.tasks.prefix(4)) { task in
+                        taskRow(task)
+                    }
                 }
             }
+
+            // Lịch tuần có chấm đỏ hiển thị BÊN DƯỚI công việc
+            miniWeekStrip
 
             Spacer(minLength: 0)
 
             HStack {
-                Link(destination: DeepLink.quickNote.url) {
-                    Label("Viết ghi chú nhanh", systemImage: "square.and.pencil")
+                Link(destination: DeepLink.voiceCapture.url) {
+                    Label("Giọng nói LTD", systemImage: "mic.fill")
                         .font(.caption2.weight(.bold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
@@ -264,7 +326,9 @@ struct TaskReminderWidgetView: View {
 
         return HStack(spacing: 4) {
             ForEach(days, id: \.self) { day in
+                let dayStart = cal.startOfDay(for: day)
                 let isToday = cal.isDate(day, inSameDayAs: today)
+                let hasTask = entry.scheduledDayStarts.contains(dayStart)
                 let wd = cal.component(.weekday, from: day)
                 let dayNum = cal.component(.day, from: day)
                 VStack(spacing: 2) {
@@ -274,6 +338,9 @@ struct TaskReminderWidgetView: View {
                     Text("\(dayNum)")
                         .font(.caption2.weight(.bold).monospacedDigit())
                         .foregroundStyle(isToday ? .white : .primary)
+                    Circle()
+                        .fill(hasTask ? (isToday ? Color.white : Color.red) : Color.clear)
+                        .frame(width: 4.5, height: 4.5)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 5)
@@ -327,31 +394,57 @@ struct TaskReminderWidgetView: View {
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
-    // Lock Screen progress circle (e.g. 4/6)
-    private var lockProgressCircle: some View {
-        let progress = min(1.0, Double(entry.completedToday) / Double(max(1, entry.totalToday)))
-        return Gauge(value: progress) {
-            Text("Việc")
+    // Lock Screen Circular: Calendar day + progress ring
+    private var lockCalendarProgressCircle: some View {
+        let dayNum = Calendar.current.component(.day, from: entry.date)
+        return Gauge(value: todayProgress) {
+            Text("Ng \(dayNum)")
         } currentValueLabel: {
-            Text("\(entry.completedToday)/\(entry.totalToday)")
-                .font(.caption2.weight(.bold).monospacedDigit())
+            VStack(spacing: 0) {
+                Text("\(dayNum)")
+                    .font(.caption.weight(.heavy).monospacedDigit())
+                Text("\(entry.tasks.count)v")
+                    .font(.system(size: 9, weight: .bold).monospacedDigit())
+            }
         }
         .gaugeStyle(.accessoryCircular)
         .containerBackground(for: .widget) { Color.clear }
     }
 
-    private var lockProgressRectangular: some View {
+    // Lock Screen Rectangular: Calendar date + next reminder + progress bar
+    private var lockCalendarAndReminderRectangular: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Tiến độ: \(entry.completedToday)/\(entry.totalToday) việc")
-                .font(.caption.weight(.bold))
+            HStack(spacing: 4) {
+                Image(systemName: "calendar")
+                Text("\(shortVietnameseDate) • \(entry.tasks.count) việc")
+                    .font(.caption.weight(.bold))
+                    .lineLimit(1)
+            }
             if let top = entry.tasks.first {
-                Text(top.title)
+                HStack(spacing: 4) {
+                    Text(top.dueDate, style: .time)
+                        .font(.caption2.weight(.bold))
+                    Text(top.title)
+                        .font(.caption2)
+                        .lineLimit(1)
+                }
+            } else {
+                Text("Chưa có việc sắp đến hạn")
                     .font(.caption2)
                     .lineLimit(1)
             }
-            ProgressView(value: min(1.0, Double(entry.completedToday) / Double(max(1, entry.totalToday))))
+            ProgressView(value: todayProgress)
         }
         .containerBackground(for: .widget) { Color.clear }
+    }
+
+    // Lock Screen Inline (above clock): Date + next reminder
+    private var lockCalendarInline: some View {
+        if let top = entry.tasks.first {
+            Label("\(dayMonthOnly) • \(top.title)", systemImage: "calendar.badge.clock")
+        } else {
+            Label("\(dayMonthOnly) • Không có việc gấp", systemImage: "calendar")
+        }
     }
 }
 
@@ -363,9 +456,9 @@ struct TaskReminderWidget: Widget {
             TaskReminderWidgetView(entry: entry)
                 .environment(\.locale, Locale(identifier: "vi_VN"))
         }
-        .configurationDisplayName("Nhắc việc tương tác")
-        .description("Nhỏ: 1 việc tập trung số 1 + tick trực tiếp • Vừa: 3 việc + nút thêm nhanh • Lớn: Lịch tuần + vòng tiến độ • Màn hình khóa.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular])
+        .configurationDisplayName("Lịch & Nhắc việc")
+        .description("Đồng bộ trực tiếp lịch ngày + chấm đỏ và danh sách nhắc việc cho cả Màn hình chính (Nhỏ/Vừa/Lớn) và Màn hình khóa.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
         .contentMarginsDisabled()
     }
 }

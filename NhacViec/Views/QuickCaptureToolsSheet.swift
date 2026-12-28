@@ -60,7 +60,7 @@ struct QuickCaptureToolsSheet: View {
             }
             .padding(.top, 8)
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Bắt việc siêu tốc")
+            .navigationTitle("Nhắc việc nhanh (LTD)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -98,11 +98,14 @@ struct QuickCaptureToolsSheet: View {
         }
     }
 
-    // MARK: - 1. Vietnamese NLP + Voice Capture
+    // MARK: - 1. Vietnamese LTD Voice + Natural Text Capture
 
     private var nlpVoiceSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Gõ hoặc nói tự nhiên bằng tiếng Việt — ứng dụng tự tách ngày giờ, lặp lại, mức năng lượng và ngữ cảnh.")
+            Text("Nhắc việc nhanh bằng giọng nói & Nhập liệu tiếng Việt (LTD)")
+                .font(.subheadline.weight(.bold))
+
+            Text("Gõ hoặc nói tự nhiên bằng tiếng Việt — ứng dụng tự tách ngày giờ, lặp lại, mức năng lượng và lưu lại câu gợi ý đã dùng.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -135,23 +138,58 @@ struct QuickCaptureToolsSheet: View {
                     .foregroundStyle(.orange)
             }
 
-            // Quick example chips
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach([
-                        "Gọi cho mẹ 8h tối mai",
-                        "Đóng tiền điện mùng 5 hàng tháng",
-                        "Nghe bài nói tiếng Anh khi đeo tai nghe",
-                        "Tưới cây khi về đến nhà"
-                    ], id: \.self) { sample in
-                        Button(sample) {
-                            nlpInput = sample
+            // Saved previous user suggestions (LTD history)
+            if !viewModel.recentSuggestions.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Gợi ý đã tạo trước đó", systemImage: "clock.arrow.circlepath")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(viewModel.preferences.theme.preset.accentColor)
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(viewModel.recentSuggestions, id: \.self) { saved in
+                                HStack(spacing: 5) {
+                                    Button(saved) {
+                                        nlpInput = saved
+                                    }
+                                    .font(.caption2.weight(.semibold))
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        viewModel.removeRecentSuggestion(saved)
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                            }
                         }
-                        .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
-                        .buttonStyle(.plain)
+                    }
+                }
+            } else {
+                // Quick example chips when user hasn't saved any history yet
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach([
+                            "Gọi cho mẹ 8h tối mai",
+                            "Đóng tiền điện mùng 5 hàng tháng",
+                            "Nghe bài nói tiếng Anh khi đeo tai nghe",
+                            "Tưới cây khi về đến nhà"
+                        ], id: \.self) { sample in
+                            Button(sample) {
+                                nlpInput = sample
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
             }

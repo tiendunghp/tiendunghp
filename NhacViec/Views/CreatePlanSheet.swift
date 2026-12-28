@@ -11,11 +11,18 @@ struct CreatePlanSheet: View {
     @EnvironmentObject private var viewModel: AppViewModel
     @Environment(\.dismiss) private var dismiss
 
+    let initialMode: PlanCreateMode
     let onCreate: (ActionPlan) -> Void
 
-    @State private var mode: PlanCreateMode = .aiPrompt
+    @State private var mode: PlanCreateMode
     @State private var aiSentence: String = ""
     @State private var draftPlan: ActionPlan? = nil
+
+    init(initialMode: PlanCreateMode = .aiPrompt, onCreate: @escaping (ActionPlan) -> Void) {
+        self.initialMode = initialMode
+        self.onCreate = onCreate
+        _mode = State(initialValue: initialMode)
+    }
 
     private var accent: Color { viewModel.preferences.theme.preset.accentColor }
 
@@ -75,25 +82,39 @@ struct CreatePlanSheet: View {
                 .padding(12)
                 .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach([
-                        "Tôi muốn chạy bộ được 5km trong 6 tuần tới",
-                        "Ôn thi tiếng Anh IELTS trong 8 tuần",
-                        "Tiết kiệm 30 triệu trong 3 tháng",
-                        "Chuyển nhà gọn gàng trong 3 tuần"
-                    ], id: \.self) { sample in
-                        Button(sample) {
-                            aiSentence = sample
-                            draftPlan = VietnameseAIPlanGenerator.generate(from: sample)
-                            FeedbackService.shared.gentleTap()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Gợi ý mẫu nhanh:")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.secondary)
+                ForEach([
+                    "Tôi muốn chạy bộ được 5km trong 6 tuần tới",
+                    "Ôn thi tiếng Anh IELTS trong 8 tuần",
+                    "Tiết kiệm 30 triệu trong 3 tháng",
+                    "Chuyển nhà gọn gàng trong 3 tuần"
+                ], id: \.self) { sample in
+                    Button {
+                        aiSentence = sample
+                        draftPlan = VietnameseAIPlanGenerator.generate(from: sample)
+                        FeedbackService.shared.gentleTap()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "sparkles")
+                                .font(.caption2)
+                                .foregroundStyle(accent)
+                            Text(sample)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .multilineTextAlignment(.leading)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
                         }
-                        .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 8)
+                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
+                    .buttonStyle(.plain)
                 }
             }
 

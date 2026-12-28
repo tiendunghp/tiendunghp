@@ -259,4 +259,27 @@ final class NhacViecTests: XCTestCase {
         let updatedPlan = store.loadPlans().first(where: { $0.id == plan.id })
         XCTAssertEqual(updatedPlan?.completedStepsCount, 1)
     }
+
+    func testCleanSlateStartupDoesNotAutoGenerateSampleData() {
+        store.seedIfNeeded()
+        XCTAssertTrue(store.loadTasks().isEmpty)
+        XCTAssertTrue(store.loadNotes().isEmpty)
+        XCTAssertTrue(store.loadPlans().isEmpty)
+        XCTAssertTrue(store.loadSharedLists().isEmpty)
+    }
+
+    func testRecentLTDSuggestionsPersistenceAndRemoval() {
+        XCTAssertTrue(store.loadRecentSuggestions().isEmpty)
+
+        store.addRecentSuggestion("Gọi cho mẹ 8h tối mai")
+        store.addRecentSuggestion("Đóng tiền điện mùng 5 hàng tháng")
+        store.addRecentSuggestion("gọi cho mẹ 8h tối mai") // duplicate case-insensitive moves to top
+
+        let loaded = store.loadRecentSuggestions()
+        XCTAssertEqual(loaded.count, 2)
+        XCTAssertEqual(loaded.first, "gọi cho mẹ 8h tối mai")
+
+        store.removeRecentSuggestion("gọi cho mẹ 8h tối mai")
+        XCTAssertEqual(store.loadRecentSuggestions(), ["Đóng tiền điện mùng 5 hàng tháng"])
+    }
 }

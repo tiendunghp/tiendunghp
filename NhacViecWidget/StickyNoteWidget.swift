@@ -30,7 +30,6 @@ struct StickyNoteTimelineProvider: TimelineProvider {
     }
 
     private func loadEntry() -> StickyNoteEntry {
-        AppGroupStore.shared.seedIfNeeded()
         let pinned = AppGroupStore.shared.pinnedNotes()
         let idx = AppGroupStore.shared.selectedWidgetNoteIndex
         return StickyNoteEntry(date: Date(), pinnedNotes: pinned, selectedIndex: idx)

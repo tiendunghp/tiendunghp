@@ -8,6 +8,8 @@ struct PlansView: View {
 
     @State private var selectedPlanID: UUID? = nil
     @State private var isShowingCreatePlanSheet: Bool = false
+    @State private var createSheetInitialMode: PlanCreateMode = .aiPrompt
+    @State private var quickAISentence: String = ""
     @State private var isEditingAnchorAlert: Bool = false
     @State private var anchorDraft: String = ""
     @State private var selectedAnchorPhotoItem: PhotosPickerItem? = nil
@@ -35,27 +37,39 @@ struct PlansView: View {
                 ThemedBackgroundView(config: theme, customImage: viewModel.customBackgroundImage)
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 15) {
-                        // Top Plan Switcher + "+ Kế hoạch mới"
-                        planSelectorStrip
+                    VStack(alignment: .leading, spacing: 16) {
+                        // 1. Tạo kế hoạch đầy đủ trực diện (không cần vuốt ngang)
+                        createPlanPanelCard
+
+                        // 2. Danh sách ĐẦY ĐỦ tất cả kế hoạch theo chiều dọc (không sót kế hoạch)
+                        allPlansVerticalSection
 
                         if let plan = selectedPlan {
-                            // 1. Anchor Note ("Vì sao bắt đầu?") + Optional Inspiration Photo
+                            // Tiêu đề chi tiết kế hoạch đang chọn
+                            HStack(spacing: 6) {
+                                Image(systemName: "scope")
+                                    .foregroundStyle(lightHeader ? .white : accent)
+                                Text("Chi tiết: \(plan.emoji) \(plan.title)")
+                                    .font(.headline)
+                                    .foregroundStyle(lightHeader ? .white : .primary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.top, 4)
+
+                            // 3. Anchor Note ("Vì sao bắt đầu?") + Optional Inspiration Photo
                             anchorNoteCard(plan)
 
-                            // 2. Plan Health (🟢/🟡/🔴) + Progress + Dynamic ETA + Recovery Rescue Bar
+                            // 4. Plan Health (🟢/🟡/🔴) + Progress + Dynamic ETA + Recovery Rescue Bar
                             healthAndForecastCard(plan)
 
-                            // 3. Auto-Feed Controls ("Bơm việc vào Hôm nay")
+                            // 5. Auto-Feed Controls ("Bơm việc vào Hôm nay")
                             autoFeedStripCard(plan)
 
-                            // 4. Visual Stage Timeline Strip ("Chuỗi chặng")
+                            // 6. Visual Stage Timeline Strip ("Chuỗi chặng")
                             stageTimelineStripCard(plan)
 
-                            // 5. Action Track: Active Unlocked Stage + Locked Future Stages
+                            // 7. Action Track: Active Unlocked Stage + Locked Future Stages
                             stagesActionTrackSection(plan)
-                        } else {
-                            emptyPlansCard
                         }
                     }
                     .padding(.horizontal, 16)
@@ -68,12 +82,13 @@ struct PlansView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
+                        createSheetInitialMode = .aiPrompt
                         isShowingCreatePlanSheet = true
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "plus")
                                 .font(.caption.weight(.bold))
-                            Text("Kế hoạch")
+                            Text("Tạo kế hoạch")
                                 .font(.caption.weight(.bold))
                         }
                         .foregroundStyle(.white)
@@ -84,7 +99,7 @@ struct PlansView: View {
                 }
             }
             .sheet(isPresented: $isShowingCreatePlanSheet) {
-                CreatePlanSheet { createdPlan in
+                CreatePlanSheet(initialMode: createSheetInitialMode) { createdPlan in
                     viewModel.upsertPlan(createdPlan)
                     selectedPlanID = createdPlan.id
                 }
@@ -124,70 +139,214 @@ struct PlansView: View {
         }
     }
 
-    // MARK: - Plan Selector Strip
+    // MARK: - Inline Create Plan Panel (Full Vertical, No Horizontal Swipe)
 
-    private var planSelectorStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+    private var createPlanPanelCard: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack {
+                Label("Tạo Kế Hoạch Mới", systemImage: "sparkles")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(accent)
+                Spacer()
+                Text("AI & Kho mẫu")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+
             HStack(spacing: 8) {
-                ForEach(viewModel.plans) { plan in
-                    let isSelected = selectedPlan?.id == plan.id
-                    Button {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            selectedPlanID = plan.id
-                        }
-                        FeedbackService.shared.gentleTap()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(plan.emoji)
-                            Text(plan.title)
-                                .font(.caption.weight(.bold))
-                                .lineLimit(1)
-                            if plan.isPriority {
-                                Image(systemName: "star.fill")
-                                    .font(.system(size: 9))
-                                    .foregroundStyle(isSelected ? .yellow : .orange)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .liquidGlassPill(theme, isActive: isSelected)
-                        .foregroundStyle(isSelected ? .white : .primary)
-                    }
-                    .buttonStyle(.plain)
-                }
+                TextField("VD: Chạy bộ 5km trong 6 tuần, ôn IELTS...", text: $quickAISentence)
+                    .font(.subheadline)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 Button {
+                    let trimmed = quickAISentence.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    let generated = VietnameseAIPlanGenerator.generate(from: trimmed)
+                    viewModel.upsertPlan(generated)
+                    selectedPlanID = generated.id
+                    quickAISentence = ""
+                } label: {
+                    Text("Tạo AI")
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(
+                            quickAISentence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? accent.opacity(0.35) : accent,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
+                        .foregroundStyle(.white)
+                }
+                .disabled(quickAISentence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .buttonStyle(.plain)
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    createSheetInitialMode = .aiPrompt
                     isShowingCreatePlanSheet = true
                 } label: {
-                    Label("Tạo bằng AI / Mẫu", systemImage: "sparkles")
+                    Label("Trợ lý AI chi tiết", systemImage: "wand.and.stars")
                         .font(.caption.weight(.bold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .liquidGlassPill(theme)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                         .foregroundStyle(accent)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    createSheetInitialMode = .blueprints
+                    isShowingCreatePlanSheet = true
+                } label: {
+                    Label("Kho 5 Mẫu có sẵn", systemImage: "square.grid.2x2.fill")
+                        .font(.caption.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Color.teal.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .foregroundStyle(.teal)
                 }
                 .buttonStyle(.plain)
             }
         }
+        .padding(14)
+        .themedCard(theme)
+    }
+
+    // MARK: - All Plans Full Vertical List (No Horizontal Swipe)
+
+    private var allPlansVerticalSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Tất cả kế hoạch (\(viewModel.plans.count))")
+                    .font(.headline)
+                    .foregroundStyle(lightHeader ? .white : .primary)
+                Spacer()
+                if !viewModel.plans.isEmpty {
+                    Text("Chạm để xem chi tiết")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(lightHeader ? .white.opacity(0.82) : .secondary)
+                }
+            }
+
+            if viewModel.plans.isEmpty {
+                emptyPlansCard
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(viewModel.plans) { plan in
+                        planOverviewRowCard(plan)
+                    }
+                }
+            }
+        }
+    }
+
+    private func planOverviewRowCard(_ plan: ActionPlan) -> some View {
+        let isSelected = selectedPlan?.id == plan.id
+        let health = plan.planHealth()
+        let daysLeft = plan.daysRemaining()
+
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) {
+                selectedPlanID = plan.id
+            }
+            FeedbackService.shared.gentleTap()
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 10) {
+                    Text(plan.emoji)
+                        .font(.title2)
+                        .frame(width: 38, height: 38)
+                        .background(
+                            (isSelected ? accent : Color.gray).opacity(0.14),
+                            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        )
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(plan.title)
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+
+                            if plan.isPriority {
+                                Image(systemName: "star.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+
+                        HStack(spacing: 8) {
+                            Text("\(health.badgeEmoji) \(health.title)")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(health.color)
+                            Text("•")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text("Chặng \(min(plan.activeStageIndex + 1, max(1, plan.stages.count)))/\(max(1, plan.stages.count))")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Text("•")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text(daysLeft >= 0 ? "Còn \(daysLeft) ngày" : "Trễ \(abs(daysLeft)) ngày")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(daysLeft < 0 ? .red : .secondary)
+                        }
+                    }
+
+                    Spacer(minLength: 4)
+
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text("\(Int(plan.progress * 100))%")
+                            .font(.subheadline.weight(.heavy).monospacedDigit())
+                            .foregroundStyle(isSelected ? accent : .primary)
+
+                        if isSelected {
+                            Text("Đang xem")
+                                .font(.system(size: 10, weight: .bold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(accent, in: Capsule())
+                                .foregroundStyle(.white)
+                        }
+                    }
+                }
+
+                ProgressView(value: plan.progress)
+                    .tint(health.color)
+            }
+            .padding(13)
+            .themedCard(
+                theme,
+                borderColor: isSelected ? accent : .clear,
+                borderWidth: isSelected ? 1.8 : 0
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - 1. Anchor Note ("Vì sao bắt đầu?")
 
     private func anchorNoteCard(_ plan: ActionPlan) -> some View {
         let anchorImage = viewModel.loadPlanAnchorImage(for: plan)
+        let hasAnchorImage = anchorImage != nil
+        let accentColor = accent
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("Vì sao bắt đầu?", systemImage: "heart.text.square.fill")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(accent)
+                    .foregroundStyle(accentColor)
 
                 Spacer()
 
                 PhotosPicker(selection: $selectedAnchorPhotoItem, matching: .images) {
-                    Label(anchorImage == nil ? "Ghim ảnh" : "Đổi ảnh", systemImage: "photo.badge.plus")
+                    Label(hasAnchorImage ? "Đổi ảnh" : "Ghim ảnh", systemImage: "photo.badge.plus")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(accent)
+                        .foregroundStyle(accentColor)
                 }
 
                 Menu {
@@ -640,29 +799,55 @@ struct PlansView: View {
     }
 
     private var emptyPlansCard: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "map.fill")
-                .font(.largeTitle)
-                .foregroundStyle(accent)
-            Text("Chưa có kế hoạch nào")
-                .font(.headline)
-            Text("Chọn 1 mẫu có sẵn hoặc nhập 1 câu mô tả để ứng dụng tự dựng đường ray hành động từng tuần cho bạn.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button {
-                isShowingCreatePlanSheet = true
-            } label: {
-                Label("Tạo kế hoạch ngay", systemImage: "sparkles")
-                    .font(.subheadline.weight(.bold))
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-                    .background(accent, in: Capsule())
-                    .foregroundStyle(.white)
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(spacing: 6) {
+                Image(systemName: "map.fill")
+                    .font(.title)
+                    .foregroundStyle(accent)
+                Text("Chưa có kế hoạch nào")
+                    .font(.headline)
+                Text("Nhập 1 câu mô tả ở khung trên hoặc chạm 1 mẫu kế hoạch bên dưới để khởi chạy ngay:")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
-            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+
+            VStack(spacing: 8) {
+                ForEach(PlanBlueprintsCatalog.all) { bp in
+                    Button {
+                        let plan = bp.builder(Date())
+                        viewModel.upsertPlan(plan)
+                        selectedPlanID = plan.id
+                    } label: {
+                        HStack(spacing: 10) {
+                            Text(bp.emoji)
+                                .font(.title3)
+                                .frame(width: 34, height: 34)
+                                .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(bp.title)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.primary)
+                                Text("\(bp.durationWeeks) tuần • \(bp.summary)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            Spacer()
+                            Image(systemName: "plus.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(accent)
+                        }
+                        .padding(10)
+                        .background(Color(.tertiarySystemGroupedBackground).opacity(0.82), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
-        .padding(24)
+        .padding(16)
         .frame(maxWidth: .infinity)
         .themedCard(theme)
     }
