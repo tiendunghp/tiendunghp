@@ -165,7 +165,7 @@ struct SettingsView: View {
 
                     Button {
                         AppGroupStore.shared.reloadWidgets()
-                        viewModel.bannerMessage = "Đã đồng bộ lại toàn bộ Widget Màn hình chính & Màn hình khóa!"
+                        viewModel.showToast("Đã đồng bộ lại toàn bộ Widget Màn hình chính & Màn hình khóa!")
                         FeedbackService.shared.gentleTap()
                     } label: {
                         Label("Đồng bộ ngay tất cả Widget", systemImage: "arrow.triangle.2.circlepath.circle.fill")

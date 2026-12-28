@@ -308,7 +308,7 @@ final class AppViewModel: ObservableObject {
         for task in completed {
             NotificationManager.shared.cancelNotifications(for: task.id)
         }
-        tasks.removeAll(\.isCompleted)
+        tasks.removeAll(where: { $0.isCompleted })
         store.saveTasks(tasks)
         FeedbackService.shared.gentleTap()
         syncLiveActivityIfNeeded()
